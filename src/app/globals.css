@@ -1,0 +1,22 @@
+﻿@import "tailwindcss";
+
+:root {
+  --brand-blue: #0044CC;
+  --brand-blue-dark: #002B80;
+  --brand-orange: #F26522;
+  --brand-orange-dark: #D95312;
+  --brand-gold: #D98218;
+  --brand-ink: #0F172A;
+  --brand-bg: #EEF3FB;
+}
+
+html, body {
+  color: var(--brand-ink);
+  scroll-behavior: smooth;
+  background-color: #EEF3FB;
+  background-image:
+    radial-gradient(at 10% 8%, rgba(0, 68, 204, 0.14) 0px, transparent 48%),
+    radial-gradient(at 90% 14%, rgba(242, 101, 34, 0.13) 0px, transparent 45%),
+    linear-gradient(180deg, #F4F7FC 0%, #E9EFF9 55%, #F2F5FA 100%);
+  background-attachment: fixed;
+}
