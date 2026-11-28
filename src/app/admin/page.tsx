@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -349,7 +349,7 @@ export default function AdminPortalPage() {
             </div>
             <div>
               <h1 className="text-lg font-bold">Head Incharge / Admin Portal</h1>
-              <p className="text-xs text-slate-600">{admin.full_name} â€¢ Complete Coaching Control</p>
+              <p className="text-xs text-slate-600">{admin.full_name} • Complete Coaching Control</p>
             </div>
           </div>
 
@@ -370,7 +370,7 @@ export default function AdminPortalPage() {
             <p className="text-xs text-slate-600">Total Students</p>
             <p className="text-3xl font-extrabold text-[#0044CC] mt-1">{studentsList.length}</p>
             <p className="text-xs text-slate-500 mt-1">
-              1st Year: {firstYearCount} â€¢ 2nd Year: {secondYearCount}
+              1st Year: {firstYearCount} • 2nd Year: {secondYearCount}
             </p>
           </div>
 
@@ -635,7 +635,7 @@ export default function AdminPortalPage() {
                     <div>
                       <p className="font-semibold">{m.full_name}</p>
                       <p className="text-xs text-slate-600">
-                        {m.email} â€¢ {m.batch || ''} {m.roll_no ? `â€¢ Roll #${m.roll_no}` : ''} {m.subject ? `â€¢ ${m.subject}` : ''}
+                        {m.email} • {m.batch || ''} {m.roll_no ? `• Roll #${m.roll_no}` : ''} {m.subject ? `• ${m.subject}` : ''}
                       </p>
                     </div>
                     <span className="text-xs uppercase px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
@@ -665,7 +665,7 @@ export default function AdminPortalPage() {
                 >
                   {studentsList.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.batch} â€¢ Roll #{s.roll_no || 'â€”'})
+                      {s.full_name} ({s.batch} • Roll #{s.roll_no || 'â€”'})
                     </option>
                   ))}
                 </select>

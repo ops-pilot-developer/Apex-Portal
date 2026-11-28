@@ -20,3 +20,24 @@ html, body {
     linear-gradient(180deg, #F4F7FC 0%, #E9EFF9 55%, #F2F5FA 100%);
   background-attachment: fixed;
 }
+
+/* PORTAL VISIBILITY & BRAND CONTRAST */
+input, select, textarea {
+  color: #0F172A !important;
+  background-color: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+input:focus, select:focus, textarea:focus {
+  background-color: #FFFFFF !important;
+  border-color: #0044CC !important;
+  box-shadow: 0 0 0 3px rgba(0, 68, 204, 0.15) !important;
+}
+input::placeholder, textarea::placeholder {
+  color: #64748B !important;
+  opacity: 1 !important;
+}
+option {
+  color: #0F172A !important;
+  background-color: #FFFFFF !important;
+}
+

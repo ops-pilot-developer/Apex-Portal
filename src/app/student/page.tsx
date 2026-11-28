@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -224,7 +224,7 @@ export default function StudentPortalPage() {
             <div>
               <h1 className="text-lg font-bold">Student Portal</h1>
               <p className="text-xs text-slate-600">
-                {user.full_name} â€¢ Roll #{user.roll_no || 'N/A'} â€¢ {user.batch} ({user.student_group || 'General'})
+                {user.full_name} • Roll #{user.roll_no || 'N/A'} • {user.batch} ({user.student_group || 'General'})
               </p>
             </div>
           </div>
@@ -324,7 +324,7 @@ export default function StudentPortalPage() {
               <div>
                 <h2 className="text-xl font-bold">Academic Progress Report Card</h2>
                 <p className="text-sm text-slate-600">
-                  Student: {user.full_name} â€¢ Batch: {user.batch} â€¢ Group: {user.student_group || 'N/A'}
+                  Student: {user.full_name} • Batch: {user.batch} • Group: {user.student_group || 'N/A'}
                 </p>
               </div>
               <button
@@ -456,7 +456,7 @@ export default function StudentPortalPage() {
                     {existingSub ? (
                       <div className="bg-blue-950/30 border border-blue-200 rounded-xl p-4 text-sm space-y-1">
                         <p className="text-[#0044CC] font-semibold">
-                          Submitted â€¢ Status/Grade: {existingSub.grade}
+                          Submitted • Status/Grade: {existingSub.grade}
                         </p>
                         <p className="text-slate-700">{existingSub.answer_text}</p>
                       </div>

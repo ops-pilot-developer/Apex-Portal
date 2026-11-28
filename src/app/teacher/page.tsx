@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -295,7 +295,7 @@ export default function TeacherPortalPage() {
             <div>
               <h1 className="text-lg font-bold">Teacher Portal</h1>
               <p className="text-xs text-slate-600">
-                {teacher.full_name} â€¢ Primary Subject: {teacher.subject || 'All Subjects'}
+                {teacher.full_name} • Primary Subject: {teacher.subject || 'All Subjects'}
               </p>
             </div>
           </div>
@@ -514,7 +514,7 @@ export default function TeacherPortalPage() {
                       <p className="font-semibold text-sm">
                         {stu.full_name}{' '}
                         <span className="text-xs text-slate-600 font-normal">
-                          (Roll #{stu.roll_no || 'â€”'} â€¢ {stu.student_group || 'General'})
+                          (Roll #{stu.roll_no || 'â€”'} • {stu.student_group || 'General'})
                         </span>
                       </p>
                     </div>
@@ -558,7 +558,7 @@ export default function TeacherPortalPage() {
               className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit"
             >
               <h2 className="text-lg font-bold">
-                Post New Assignment ({selectedBatch} â€¢ {subject})
+                Post New Assignment ({selectedBatch} • {subject})
               </h2>
 
               <div>

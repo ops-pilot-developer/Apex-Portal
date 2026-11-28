@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -486,7 +486,7 @@ export default function PortalLoginPage() {
         <div className="border-t border-slate-200">
           <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
             <p>Â© 2026 E-Complex College. All rights reserved.</p>
-            <p>Digital Academic Management System â€¢ 1st & 2nd Year</p>
+            <p>Digital Academic Management System • 1st & 2nd Year</p>
           </div>
         </div>
       </footer>
