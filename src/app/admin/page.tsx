@@ -1,21 +1,19 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import {
-  ShieldCheck,
   LogOut,
   Users,
-  UserPlus,
   CreditCard,
   Clock,
-  Megaphone,
-  FileSpreadsheet,
-  Printer,
-  CheckCircle2,
   MessageSquare,
-  Trash2,
+  FileSpreadsheet,
+  UserPlus,
+  CheckCircle2,
+  Megaphone,
 } from 'lucide-react';
 
 interface AdminProfile {
@@ -36,14 +34,6 @@ interface MemberRow {
   subject: string | null;
 }
 
-interface MarkEntry {
-  student_id: string;
-  subject: string;
-  monthly_test: number;
-  mid_term: number;
-  pre_board: number;
-}
-
 interface FeeRecord {
   id: string;
   student_id: string;
@@ -51,6 +41,11 @@ interface FeeRecord {
   amount: number;
   status: 'Paid' | 'Pending';
   paid_date: string | null;
+  profiles?: {
+    full_name: string;
+    roll_no: string | null;
+    batch: string | null;
+  } | null;
 }
 
 interface TimetableEntry {
@@ -63,40 +58,44 @@ interface TimetableEntry {
   room: string;
 }
 
-interface AnnouncementEntry {
-  id: string;
-  title: string;
-  message: string;
-  created_at: string;
-}
-
-interface InquiryEntry {
+interface InquiryRecord {
   id: string;
   full_name: string;
   phone: string;
-  email: string | null;
-  inquiry_type: string;
-  batch: string;
-  message: string | null;
+  email: string;
+  program: string;
+  message: string;
   status: string;
   created_at: string;
+}
+
+interface MasterMarkRow {
+  id: string;
+  student_id: string;
+  subject: string;
+  monthly_test: number;
+  mid_term: number;
+  pre_board: number;
+  profiles?: {
+    full_name: string;
+    roll_no: string | null;
+    batch: string | null;
+  } | null;
 }
 
 export default function AdminPortalPage() {
   const router = useRouter();
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'fees' | 'timetable' | 'inquiries'>('overview');
+  const [activeTab, setActiveTab] = useState<'users' | 'fees' | 'timetable' | 'inquiries' | 'reports'>('users');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
 
   const [members, setMembers] = useState<MemberRow[]>([]);
-  const [marks, setMarks] = useState<MarkEntry[]>([]);
   const [fees, setFees] = useState<FeeRecord[]>([]);
   const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
-  const [announcements, setAnnouncements] = useState<AnnouncementEntry[]>([]);
-  const [inquiries, setInquiries] = useState<InquiryEntry[]>([]);
+  const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
+  const [masterMarks, setMasterMarks] = useState<MasterMarkRow[]>([]);
 
-  // New User Form (Student or Teacher)
   const [newRole, setNewRole] = useState<'student' | 'teacher'>('student');
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -105,27 +104,24 @@ export default function AdminPortalPage() {
   const [newBatch, setNewBatch] = useState<'1st Year' | '2nd Year'>('1st Year');
   const [newGroup, setNewGroup] = useState('Pre-Engineering');
   const [newSubject, setNewSubject] = useState('Physics');
-  const [addingUser, setAddingUser] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
 
-  // Fee Form
   const [feeStudentId, setFeeStudentId] = useState('');
-  const [feeMonth, setFeeMonth] = useState('December 2026');
-  const [feeAmount, setFeeAmount] = useState('5500');
+  const [feeMonth, setFeeMonth] = useState('November 2026');
+  const [feeAmount, setFeeAmount] = useState('4500');
   const [creatingFee, setCreatingFee] = useState(false);
 
-  // Timetable Form
   const [ttBatch, setTtBatch] = useState<'1st Year' | '2nd Year'>('1st Year');
   const [ttDay, setTtDay] = useState('Monday');
-  const [ttTime, setTtTime] = useState('09:00 AM - 10:00 AM');
+  const [ttSlot, setTtSlot] = useState('03:00 PM - 04:00 PM');
   const [ttSubject, setTtSubject] = useState('Physics');
-  const [ttTeacher, setTtTeacher] = useState('Prof. Kamran Siddiqui');
+  const [ttTeacher, setTtTeacher] = useState('');
   const [ttRoom, setTtRoom] = useState('Room 101');
-  const [addingTt, setAddingTt] = useState(false);
+  const [creatingTt, setCreatingTt] = useState(false);
 
-  // Announcement Form
-  const [annTitle, setAnnTitle] = useState('');
-  const [annMessage, setAnnMessage] = useState('');
-  const [postingAnn, setPostingAnn] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeMsg, setNoticeMsg] = useState('');
+  const [postingNotice, setPostingNotice] = useState(false);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -138,80 +134,95 @@ export default function AdminPortalPage() {
       router.push('/login');
       return;
     }
+
     try {
       const parsed: AdminProfile = JSON.parse(saved);
       if (parsed.role !== 'admin') {
         router.push('/login');
         return;
       }
+
       setAdmin(parsed);
-      loadAdminData();
+      loadAllAdminData();
     } catch {
       router.push('/login');
     }
   }, [router]);
 
-  const loadAdminData = async () => {
+  const loadAllAdminData = async () => {
     setLoading(true);
     try {
-      const [memRes, marksRes, feeRes, ttRes, annRes, inqRes] = await Promise.all([
+      const [usersRes, feesRes, ttRes, inqRes, marksRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        supabase.from('marks').select('*'),
-        supabase.from('fees').select('*').order('id', { ascending: false }),
-        supabase.from('timetable').select('*'),
-        supabase.from('announcements').select('*').order('created_at', { ascending: false }),
+        supabase
+          .from('fees')
+          .select('*, profiles(full_name, roll_no, batch)')
+          .order('id', { ascending: false }),
+        supabase.from('timetable').select('*').order('id', { ascending: true }),
         supabase.from('inquiries').select('*').order('created_at', { ascending: false }),
+        supabase.from('marks').select('*, profiles(full_name, roll_no, batch)'),
       ]);
 
-      const memList = (memRes.data || []) as MemberRow[];
-      setMembers(memList);
+      const allMembers = (usersRes.data || []) as MemberRow[];
+      setMembers(allMembers);
 
-      const firstStudent = memList.find((m) => m.role === 'student');
-      if (firstStudent && !feeStudentId) {
-        setFeeStudentId(firstStudent.id);
+      const firstStudent = allMembers.find((m) => m.role === 'student');
+      if (firstStudent) {
+        setFeeStudentId((prev) => prev || firstStudent.id);
       }
 
-      setMarks((marksRes.data || []) as MarkEntry[]);
-      setFees((feeRes.data || []) as FeeRecord[]);
+      setFees((feesRes.data || []) as FeeRecord[]);
       setTimetable((ttRes.data || []) as TimetableEntry[]);
-      setAnnouncements((annRes.data || []) as AnnouncementEntry[]);
-      setInquiries((inqRes.data || []) as InquiryEntry[]);
+      setInquiries((inqRes.data || []) as InquiryRecord[]);
+      setMasterMarks((marksRes.data || []) as MasterMarkRow[]);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAddUser = async (e: React.FormEvent) => {
+  const handleCreateMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim()) return;
 
-    setAddingUser(true);
-    const payload = {
-      full_name: newName.trim(),
-      email: newEmail.trim(),
-      password: newPassword.trim() || '123456',
-      role: newRole,
-      roll_no: newRole === 'student' ? newRollNo.trim() || null : null,
-      batch: newRole === 'student' ? newBatch : 'Faculty',
-      student_group: newRole === 'student' ? newGroup : null,
-      subject: newRole === 'teacher' ? newSubject : null,
-    };
+    setCreatingUser(true);
+    const payload =
+      newRole === 'student'
+        ? {
+            full_name: newName.trim(),
+            email: newEmail.trim().toLowerCase(),
+            password: newPassword.trim() || '123456',
+            role: 'student',
+            roll_no: newRollNo.trim() || null,
+            batch: newBatch,
+            student_group: newGroup,
+            subject: (null as unknown as string),
+          }
+        : {
+            full_name: newName.trim(),
+            email: newEmail.trim().toLowerCase(),
+            password: newPassword.trim() || 'teacher123',
+            role: 'teacher',
+            roll_no: null,
+            batch: null as unknown as '1st Year',
+            student_group: (null as unknown as string),
+            subject: newSubject,
+          };
 
     const { error } = await supabase.from('profiles').insert(payload);
-    setAddingUser(false);
+    setCreatingUser(false);
 
     if (error) {
-      showNotice('Could not add user. Email might already exist.');
+      showNotice(`Could not create account: ${error.message}`);
     } else {
       setNewName('');
       setNewEmail('');
       setNewRollNo('');
-      showNotice(`${newRole === 'student' ? 'Student' : 'Teacher'} added successfully!`);
-      loadAdminData();
+      showNotice(`${newRole === 'student' ? 'Student' : 'Teacher'} account created!`);
+      await loadAllAdminData();
     }
   };
 
-  const handleCreateFee = async (e: React.FormEvent) => {
+  const handleGenerateFee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!feeStudentId || !feeMonth.trim() || !feeAmount) return;
 
@@ -221,14 +232,18 @@ export default function AdminPortalPage() {
       month: feeMonth.trim(),
       amount: Number(feeAmount) || 0,
       status: 'Pending',
+      paid_date: null,
     });
     setCreatingFee(false);
 
     if (error) {
-      showNotice('Failed to create fee challan.');
+      showNotice('Could not generate fee challan.');
     } else {
       showNotice('Fee challan generated!');
-      const { data } = await supabase.from('fees').select('*').order('id', { ascending: false });
+      const { data } = await supabase
+        .from('fees')
+        .select('*, profiles(full_name, roll_no, batch)')
+        .order('id', { ascending: false });
       setFees((data || []) as FeeRecord[]);
     }
   };
@@ -242,84 +257,72 @@ export default function AdminPortalPage() {
 
     if (!error) {
       showNotice('Challan marked as Paid!');
-      const { data } = await supabase.from('fees').select('*').order('id', { ascending: false });
+      const { data } = await supabase
+        .from('fees')
+        .select('*, profiles(full_name, roll_no, batch)')
+        .order('id', { ascending: false });
       setFees((data || []) as FeeRecord[]);
     }
   };
 
   const handleAddTimetable = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAddingTt(true);
+    if (!ttTeacher.trim() || !ttSlot.trim()) return;
 
+    setCreatingTt(true);
     const { error } = await supabase.from('timetable').insert({
       batch: ttBatch,
       day: ttDay,
-      time_slot: ttTime.trim(),
-      subject: ttSubject.trim(),
+      time_slot: ttSlot.trim(),
+      subject: ttSubject,
       teacher_name: ttTeacher.trim(),
-      room: ttRoom.trim(),
+      room: ttRoom.trim() || 'Room 101',
     });
+    setCreatingTt(false);
 
-    setAddingTt(false);
-    if (!error) {
+    if (error) {
+      showNotice('Could not add timetable slot.');
+    } else {
+      setTtTeacher('');
       showNotice('Timetable slot added!');
-      const { data } = await supabase.from('timetable').select('*');
+      const { data } = await supabase.from('timetable').select('*').order('id', { ascending: true });
       setTimetable((data || []) as TimetableEntry[]);
     }
   };
 
-  const handlePostAnnouncement = async (e: React.FormEvent) => {
+  const handlePublishNotice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!annTitle.trim() || !annMessage.trim()) return;
+    if (!admin || !noticeTitle.trim() || !noticeMsg.trim()) return;
 
-    setPostingAnn(true);
+    setPostingNotice(true);
     const { error } = await supabase.from('announcements').insert({
-      title: annTitle.trim(),
-      message: annMessage.trim(),
-      target_audience: 'All',
+      title: noticeTitle.trim(),
+      message: noticeMsg.trim(),
+      created_by: admin.id,
     });
-    setPostingAnn(false);
+    setPostingNotice(false);
 
-    if (!error) {
-      setAnnTitle('');
-      setAnnMessage('');
-      showNotice('Announcement published to all portals!');
-      const { data } = await supabase.from('announcements').select('*').order('created_at', { ascending: false });
-      setAnnouncements((data || []) as AnnouncementEntry[]);
-    }
-  };
-
-  const handleInquiryStatusChange = async (id: string, nextStatus: string) => {
-    const { error } = await supabase
-      .from('inquiries')
-      .update({ status: nextStatus })
-      .eq('id', id);
-
-    if (!error) {
-      setInquiries((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, status: nextStatus } : item))
-      );
-      showNotice(`Inquiry marked as ${nextStatus}`);
-    }
-  };
-
-  const handleDeleteInquiry = async (id: string) => {
-    const { error } = await supabase.from('inquiries').delete().eq('id', id);
-    if (!error) {
-      setInquiries((prev) => prev.filter((item) => item.id !== id));
-      showNotice('Inquiry deleted.');
+    if (error) {
+      showNotice('Could not publish announcement.');
+    } else {
+      setNoticeTitle('');
+      setNoticeMsg('');
+      showNotice('Campus notice published to students!');
     }
   };
 
   const handleLogout = () => {
     localStorage.removeItem('apex_user');
-    router.push('/');
+    router.push('/login');
   };
 
   if (loading || !admin) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] text-white flex items-center justify-center">
-        <p className="text-slate-600 animate-pulse">Loading Head Incharge Portal...</p>
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-[#0B1F4A]">
+        <div className="flex items-center gap-3 bg-white border border-slate-200 px-5 py-3.5 rounded-2xl shadow-sm">
+          <span className="w-3 h-3 rounded-full bg-[#F26522] animate-ping" />
+          <span className="text-sm font-semibold">Loading Head Incharge Portal...</span>
+        </div>
       </div>
     );
   }
@@ -328,34 +331,48 @@ export default function AdminPortalPage() {
   const teachersList = members.filter((m) => m.role === 'teacher');
   const firstYearCount = studentsList.filter((s) => s.batch === '1st Year').length;
   const secondYearCount = studentsList.filter((s) => s.batch === '2nd Year').length;
-  const collectedFees = fees.filter((f) => f.status === 'Paid').reduce((sum, f) => sum + f.amount, 0);
+  const collectedFees = fees
+    .filter((f) => f.status === 'Paid')
+    .reduce((sum, f) => sum + (f.amount || 0), 0);
   const newInquiriesCount = inquiries.filter((i) => i.status === 'New').length;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-white">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#F26522] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 text-sm font-medium">
-          <CheckCircle2 className="w-4 h-4" />
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-[#0044CC] px-4 py-3 text-sm font-semibold text-white shadow-lg">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{toast}</span>
         </div>
       )}
 
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 print:hidden">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="bg-[#F26522] p-2.5 rounded-xl">
-              <ShieldCheck className="w-6 h-6 text-white" />
-            </div>
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="h-1 w-full bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#F26522]" />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3">
+            <img
+              src="/logo.jpg"
+              alt="E-Complex College Logo"
+              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+            />
             <div>
-              <h1 className="text-lg font-bold">Head Incharge / Admin Portal</h1>
-              <p className="text-xs text-slate-600">{admin.full_name} • Complete Coaching Control</p>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-extrabold text-[#0044CC]">
+                  Head Incharge / Admin Portal
+                </h1>
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#F26522]/15 text-[#F26522]">
+                  E-Complex College
+                </span>
+              </div>
+              <p className="text-xs text-slate-600">
+                {admin.full_name} • Complete Academic &amp; Campus Control
+              </p>
             </div>
-          </div>
+          </Link>
 
           <button
+            type="button"
             onClick={handleLogout}
-            className="bg-slate-100 hover:bg-red-600/20 hover:text-red-400 border border-slate-300 px-4 py-2 rounded-xl text-sm flex items-center gap-2 transition cursor-pointer"
+            className="bg-white hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 hover:border-red-200 px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Logout</span>
@@ -363,58 +380,66 @@ export default function AdminPortalPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-        {/* Top Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
-          <div className="bg-white border border-slate-200 rounded-2xl p-5">
-            <p className="text-xs text-slate-600">Total Students</p>
-            <p className="text-3xl font-extrabold text-[#0044CC] mt-1">{studentsList.length}</p>
-            <p className="text-xs text-slate-500 mt-1">
-              1st Year: {firstYearCount} • 2nd Year: {secondYearCount}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase text-slate-500">Total Students</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-[#0044CC] mt-1">
+              {studentsList.length}
+            </p>
+            <p className="text-xs text-slate-600 mt-1">
+              1st Yr: {firstYearCount} • 2nd Yr: {secondYearCount}
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-5">
-            <p className="text-xs text-slate-600">Faculty Teachers</p>
-            <p className="text-3xl font-extrabold text-[#0044CC] mt-1">{teachersList.length}</p>
-            <p className="text-xs text-slate-500 mt-1">Active teaching staff</p>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase text-slate-500">Faculty Members</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-[#0B1F4A] mt-1">
+              {teachersList.length}
+            </p>
+            <p className="text-xs text-slate-600 mt-1">Active subject teachers</p>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-5">
-            <p className="text-xs text-slate-600">Collected Fee</p>
-            <p className="text-3xl font-extrabold text-[#F26522] mt-1">Rs. {collectedFees.toLocaleString()}</p>
-            <p className="text-xs text-slate-500 mt-1">{fees.length} total challans</p>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase text-slate-500">Collected Fees</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-[#0044CC] mt-1">
+              Rs. {collectedFees.toLocaleString()}
+            </p>
+            <p className="text-xs text-slate-600 mt-1">
+              {fees.filter((f) => f.status === 'Paid').length} paid challan(s)
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('inquiries')}
-            className="bg-white border border-slate-200 hover:border-orange-500/40 rounded-2xl p-5 text-left transition cursor-pointer"
-          >
-            <p className="text-xs text-slate-600">Admission Inquiries</p>
-            <p className="text-3xl font-extrabold text-cyan-400 mt-1">{inquiries.length}</p>
-            <p className="text-xs text-[#0044CC] mt-1">{newInquiriesCount} new pending follow-up</p>
-          </button>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase text-slate-500">Admission Inquiries</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-[#F26522] mt-1">
+              {inquiries.length}
+            </p>
+            <p className="text-xs text-slate-600 mt-1">{newInquiriesCount} new inquiry(ies)</p>
+          </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-slate-200 print:hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
           {[
-            { id: 'overview', label: 'Master Results & Notices', icon: FileSpreadsheet },
             { id: 'users', label: 'Students & Teachers', icon: Users },
             { id: 'fees', label: 'Fee Challans', icon: CreditCard },
             { id: 'timetable', label: 'Timetable', icon: Clock },
             { id: 'inquiries', label: `Inquiries (${inquiries.length})`, icon: MessageSquare },
+            { id: 'reports', label: 'Master Results & Notices', icon: FileSpreadsheet },
           ].map((tab) => {
             const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'bg-[#F26522] text-white'
-                    : 'text-slate-600 hover:text-white hover:bg-slate-100'
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                  isActive
+                    ? tab.id === 'fees'
+                      ? 'bg-[#F26522] text-white shadow-sm'
+                      : 'bg-[#0044CC] text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F4A]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -424,126 +449,27 @@ export default function AdminPortalPage() {
           })}
         </div>
 
-        {/* TAB 1: MASTER RESULTS & ANNOUNCEMENTS */}
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-bold">Consolidated Master Result Sheet (1st & 2nd Year)</h2>
-                  <p className="text-sm text-slate-600">All student marks recorded by teachers</p>
-                </div>
-                <button
-                  onClick={() => window.print()}
-                  className="bg-[#F26522] hover:bg-[#D95312] text-white px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-2 print:hidden cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Sheet</span>
-                </button>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
-                      <th className="py-3 px-4">Roll #</th>
-                      <th className="py-3 px-4">Student</th>
-                      <th className="py-3 px-4">Batch</th>
-                      <th className="py-3 px-4">Subject</th>
-                      <th className="py-3 px-4">Monthly</th>
-                      <th className="py-3 px-4">Mid-Term</th>
-                      <th className="py-3 px-4">Pre-Board</th>
-                      <th className="py-3 px-4">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70 text-sm">
-                    {marks.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="py-6 px-4 text-slate-600 text-center">
-                          No marks entered yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      marks.map((m, idx) => {
-                        const stu = studentsList.find((s) => s.id === m.student_id);
-                        const total = (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0);
-                        return (
-                          <tr key={`${m.student_id}-${m.subject}-${idx}`}>
-                            <td className="py-3 px-4 font-mono">{stu?.roll_no || 'â€”'}</td>
-                            <td className="py-3 px-4 font-semibold">{stu?.full_name || 'Student'}</td>
-                            <td className="py-3 px-4">{stu?.batch || 'â€”'}</td>
-                            <td className="py-3 px-4 text-[#0044CC]">{m.subject}</td>
-                            <td className="py-3 px-4">{m.monthly_test}</td>
-                            <td className="py-3 px-4">{m.mid_term}</td>
-                            <td className="py-3 px-4">{m.pre_board}</td>
-                            <td className="py-3 px-4 font-bold text-[#F26522]">{total}</td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Post Announcement */}
-            <form
-              onSubmit={handlePostAnnouncement}
-              className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 print:hidden"
-            >
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <Megaphone className="w-5 h-5 text-[#F26522]" />
-                <span>Broadcast Campus Announcement</span>
-              </h2>
-              <div className="grid sm:grid-cols-2 gap-4">
-                <input
-                  type="text"
-                  required
-                  value={annTitle}
-                  onChange={(e) => setAnnTitle(e.target.value)}
-                  placeholder="Notice Title (e.g., Mid-Term Schedule)"
-                  className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-4 py-2.5 text-sm"
-                />
-                <input
-                  type="text"
-                  required
-                  value={annMessage}
-                  onChange={(e) => setAnnMessage(e.target.value)}
-                  placeholder="Announcement message for students & faculty..."
-                  className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-4 py-2.5 text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={postingAnn}
-                className="bg-[#F26522] hover:bg-[#D95312] text-white px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
-              >
-                {postingAnn ? 'Publishing...' : 'Publish Notice'}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* TAB 2: ADD & VIEW STUDENTS / TEACHERS */}
         {activeTab === 'users' && (
-          <div className="grid lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
-              onSubmit={handleAddUser}
-              className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit"
+              onSubmit={handleCreateMember}
+              className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit shadow-sm"
             >
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-[#F26522]" />
-                <span>Enroll Student / Appoint Teacher</span>
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-[#0044CC]" />
+                <span>Register Student / Teacher</span>
               </h2>
 
-              <div className="grid grid-cols-2 gap-2 bg-[#F8FAFC] p-1 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
                 {(['student', 'teacher'] as const).map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setNewRole(r)}
-                    className={`py-2 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
-                      newRole === r ? 'bg-[#F26522] text-white' : 'text-slate-600'
+                    className={`py-2 rounded-lg text-xs font-bold capitalize transition cursor-pointer ${
+                      newRole === r
+                        ? 'bg-[#0044CC] text-white shadow-sm'
+                        : 'text-slate-700 hover:bg-white'
                     }`}
                   >
                     {r}
@@ -551,95 +477,138 @@ export default function AdminPortalPage() {
                 ))}
               </div>
 
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Full Name"
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Enter full name"
+                  className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Portal Email</label>
                 <input
                   type="email"
                   required
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="Login Email"
-                  className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
+                  placeholder="name@ecomplexcollege.edu.pk"
+                  className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
                 <input
                   type="text"
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Password"
-                  className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                 />
               </div>
 
               {newRole === 'student' ? (
-                <div className="grid sm:grid-cols-3 gap-3">
-                  <input
-                    type="text"
-                    value={newRollNo}
-                    onChange={(e) => setNewRollNo(e.target.value)}
-                    placeholder="Roll # (e.g. 105)"
-                    className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-                  />
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Roll No.</label>
+                      <input
+                        type="text"
+                        value={newRollNo}
+                        onChange={(e) => setNewRollNo(e.target.value)}
+                        placeholder="e.g. 105"
+                        className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Batch</label>
+                      <select
+                        value={newBatch}
+                        onChange={(e) => setNewBatch(e.target.value as '1st Year' | '2nd Year')}
+                        className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                      >
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Group</label>
+                    <select
+                      value={newGroup}
+                      onChange={(e) => setNewGroup(e.target.value)}
+                      className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                    >
+                      <option value="Pre-Engineering">Pre-Engineering</option>
+                      <option value="Pre-Medical">Pre-Medical</option>
+                      <option value="Commerce">Commerce</option>
+                      <option value="Computer Science">Computer Science</option>
+                      <option value="Arts / Humanities">Arts / Humanities</option>
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned Subject</label>
                   <select
-                    value={newBatch}
-                    onChange={(e) => setNewBatch(e.target.value as '1st Year' | '2nd Year')}
-                    className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
+                    value={newSubject}
+                    onChange={(e) => setNewSubject(e.target.value)}
+                    className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                   >
-                    <option value="1st Year">1st Year</option>
-                    <option value="2nd Year">2nd Year</option>
-                  </select>
-                  <select
-                    value={newGroup}
-                    onChange={(e) => setNewGroup(e.target.value)}
-                    className="bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
-                  >
-                    <option value="Pre-Engineering">Pre-Engineering</option>
-                    <option value="Pre-Medical">Pre-Medical</option>
-                    <option value="ICS">ICS</option>
-                    <option value="I.Com">I.Com</option>
+                    <option value="Physics">Physics</option>
+                    <option value="Chemistry">Chemistry</option>
+                    <option value="Mathematics">Mathematics</option>
+                    <option value="Biology">Biology</option>
+                    <option value="Computer Science">Computer Science</option>
+                    <option value="English">English</option>
                   </select>
                 </div>
-              ) : (
-                <input
-                  type="text"
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  placeholder="Subject (e.g. Physics, Mathematics)"
-                  className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-                />
               )}
 
               <button
                 type="submit"
-                disabled={addingUser}
-                className="w-full bg-[#F26522] hover:bg-[#D95312] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
+                disabled={creatingUser}
+                className="w-full bg-[#0044CC] hover:bg-[#0B1F4A] disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition"
               >
-                {addingUser ? 'Saving...' : `Add ${newRole === 'student' ? 'Student' : 'Teacher'}`}
+                {creatingUser ? 'Creating...' : 'Create Account'}
               </button>
             </form>
 
-            {/* Directory */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-              <h2 className="text-lg font-bold">Registered Users ({members.length})</h2>
-              <div className="divide-y divide-slate-800 max-h-[420px] overflow-y-auto">
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                Registered Users ({members.length})
+              </h2>
+
+              <div className="divide-y divide-slate-200">
                 {members.map((m) => (
-                  <div key={m.id} className="py-3 flex items-center justify-between gap-2 text-sm">
+                  <div key={m.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="font-semibold">{m.full_name}</p>
+                      <p className="text-sm font-bold text-[#0B1F4A]">{m.full_name}</p>
                       <p className="text-xs text-slate-600">
-                        {m.email} • {m.batch || ''} {m.roll_no ? `• Roll #${m.roll_no}` : ''} {m.subject ? `• ${m.subject}` : ''}
+                        {m.email}
+                        {m.role === 'student'
+                          ? ` • ${m.batch || 'Batch N/A'} • ${m.student_group || 'General'}${m.roll_no ? ` • Roll #${m.roll_no}` : ''}`
+                          : m.role === 'teacher'
+                          ? ` • Faculty • ${m.subject || 'Subject N/A'}`
+                          : ' • College Administration'}
                       </p>
                     </div>
-                    <span className="text-xs uppercase px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                      {m.role === 'admin' ? 'Head Incharge' : m.role}
+                    <span
+                      className={`text-[11px] font-bold px-3 py-1 rounded-full uppercase ${
+                        m.role === 'admin'
+                          ? 'bg-orange-50 text-[#F26522] border border-orange-200'
+                          : m.role === 'teacher'
+                          ? 'bg-blue-50 text-[#0044CC] border border-blue-200'
+                          : 'bg-slate-100 text-[#0B1F4A] border border-slate-200'
+                      }`}
+                    >
+                      {m.role === 'admin' ? 'HEAD INCHARGE' : m.role.toUpperCase()}
                     </span>
                   </div>
                 ))}
@@ -648,101 +617,355 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 3: FEE CHALLANS */}
         {activeTab === 'fees' && (
-          <div className="grid lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
-              onSubmit={handleCreateFee}
-              className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit"
+              onSubmit={handleGenerateFee}
+              className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit shadow-sm"
             >
-              <h2 className="text-lg font-bold">Generate Fee Challan</h2>
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                Generate Fee Challan
+              </h2>
+
               <div>
-                <label className="block text-xs text-slate-600 mb-1">Student</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Student</label>
                 <select
                   value={feeStudentId}
                   onChange={(e) => setFeeStudentId(e.target.value)}
-                  className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                 >
                   {studentsList.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.batch} • Roll #{s.roll_no || 'â€”'})
+                      {s.full_name} ({s.batch || '1st Year'} • Roll #{s.roll_no || 'N/A'})
                     </option>
                   ))}
                 </select>
               </div>
+
               <div>
-                <label className="block text-xs text-slate-600 mb-1">Month</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Month</label>
                 <input
                   type="text"
                   required
                   value={feeMonth}
                   onChange={(e) => setFeeMonth(e.target.value)}
-                  className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                 />
               </div>
+
               <div>
-                <label className="block text-xs text-slate-600 mb-1">Amount (PKR)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Amount (Rs.)</label>
                 <input
                   type="number"
                   required
                   value={feeAmount}
                   onChange={(e) => setFeeAmount(e.target.value)}
-                  className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                 />
               </div>
+
               <button
                 type="submit"
                 disabled={creatingFee}
-                className="w-full bg-[#F26522] hover:bg-[#D95312] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
+                className="w-full bg-[#F26522] hover:bg-[#d95516] disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition"
               >
                 {creatingFee ? 'Generating...' : 'Create Challan'}
               </button>
             </form>
 
-            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-              <h2 className="text-lg font-bold">All Fee Challans</h2>
+            <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                All Fee Challans ({fees.length})
+              </h2>
+
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
+                <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
-                      <th className="py-3 px-3">Student</th>
-                      <th className="py-3 px-3">Month</th>
-                      <th className="py-3 px-3">Amount</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-3">Action</th>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 text-xs uppercase">
+                      <th className="py-3 px-3 font-bold">Student</th>
+                      <th className="py-3 px-3 font-bold">Month</th>
+                      <th className="py-3 px-3 font-bold">Amount</th>
+                      <th className="py-3 px-3 font-bold">Status</th>
+                      <th className="py-3 px-3 font-bold">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
-                    {fees.map((f) => {
-                      const stu = studentsList.find((s) => s.id === f.student_id);
-                      return (
-                        <tr key={f.id}>
-                          <td className="py-3 px-3 font-medium">{stu?.full_name || 'Student'}</td>
-                          <td className="py-3 px-3">{f.month}</td>
-                          <td className="py-3 px-3 font-bold">Rs. {f.amount.toLocaleString()}</td>
-                          <td className="py-3 px-3">
-                            <span
-                              className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                f.status === 'Paid'
-                                  ? 'bg-blue-50 text-[#0044CC]'
-                                  : 'bg-orange-50 text-[#F26522]'
-                              }`}
+                  <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
+                    {fees.map((f) => (
+                      <tr key={f.id} className="hover:bg-slate-50/80">
+                        <td className="py-3 px-3 font-semibold text-[#0B1F4A]">
+                          {f.profiles?.full_name || 'Student'}
+                        </td>
+                        <td className="py-3 px-3 text-slate-700">{f.month}</td>
+                        <td className="py-3 px-3 font-bold text-slate-900">
+                          Rs. {(f.amount || 0).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                              f.status === 'Paid'
+                                ? 'bg-blue-50 text-[#0044CC] border border-blue-200'
+                                : 'bg-orange-50 text-[#F26522] border border-orange-200'
+                            }`}
+                          >
+                            {f.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          {f.status === 'Pending' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleMarkPaid(f.id)}
+                              className="bg-[#0044CC] hover:bg-[#0B1F4A] text-white px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition"
                             >
-                              {f.status}
-                            </span>
+                              Mark Paid
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-500">Paid ({f.paid_date || 'Done'})</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'timetable' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={handleAddTimetable}
+              className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit shadow-sm"
+            >
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                Add Timetable Slot
+              </h2>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Batch</label>
+                <select
+                  value={ttBatch}
+                  onChange={(e) => setTtBatch(e.target.value as '1st Year' | '2nd Year')}
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                >
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Day</label>
+                <select
+                  value={ttDay}
+                  onChange={(e) => setTtDay(e.target.value)}
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                >
+                  {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Time Slot</label>
+                <input
+                  type="text"
+                  required
+                  value={ttSlot}
+                  onChange={(e) => setTtSlot(e.target.value)}
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
+                <select
+                  value={ttSubject}
+                  onChange={(e) => setTtSubject(e.target.value)}
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                >
+                  <option value="Physics">Physics</option>
+                  <option value="Chemistry">Chemistry</option>
+                  <option value="Mathematics">Mathematics</option>
+                  <option value="Biology">Biology</option>
+                  <option value="Computer Science">Computer Science</option>
+                  <option value="English">English</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Teacher Name</label>
+                <input
+                  type="text"
+                  required
+                  value={ttTeacher}
+                  onChange={(e) => setTtTeacher(e.target.value)}
+                  placeholder="Prof. Name"
+                  className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Room</label>
+                <input
+                  type="text"
+                  value={ttRoom}
+                  onChange={(e) => setTtRoom(e.target.value)}
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingTt}
+                className="w-full bg-[#0044CC] hover:bg-[#0B1F4A] disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition"
+              >
+                {creatingTt ? 'Saving...' : 'Save Slot'}
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                Master Class Timetable ({timetable.length})
+              </h2>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 text-xs uppercase">
+                      <th className="py-3 px-3 font-bold">Batch</th>
+                      <th className="py-3 px-3 font-bold">Day</th>
+                      <th className="py-3 px-3 font-bold">Time</th>
+                      <th className="py-3 px-3 font-bold">Subject</th>
+                      <th className="py-3 px-3 font-bold">Teacher</th>
+                      <th className="py-3 px-3 font-bold">Room</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
+                    {timetable.map((slot) => (
+                      <tr key={slot.id} className="hover:bg-slate-50/80">
+                        <td className="py-3 px-3 font-semibold text-[#0B1F4A]">{slot.batch}</td>
+                        <td className="py-3 px-3 text-slate-700">{slot.day}</td>
+                        <td className="py-3 px-3 text-slate-700">{slot.time_slot}</td>
+                        <td className="py-3 px-3 font-semibold text-[#0044CC]">{slot.subject}</td>
+                        <td className="py-3 px-3 text-slate-700">{slot.teacher_name}</td>
+                        <td className="py-3 px-3 text-slate-700">{slot.room}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'inquiries' && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+            <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+              Admission &amp; Contact Inquiries ({inquiries.length})
+            </h2>
+
+            {inquiries.length === 0 ? (
+              <p className="text-sm text-slate-600 py-6 text-center">No inquiries submitted yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {inquiries.map((inq) => (
+                  <div
+                    key={inq.id}
+                    className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#0B1F4A]">
+                        {inq.full_name}{' '}
+                        <span className="font-normal text-slate-600">
+                          ({inq.phone} • {inq.email})
+                        </span>
+                      </p>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-[#0044CC] border border-blue-200">
+                        {inq.program || 'General'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-700">{inq.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'reports' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={handlePublishNotice}
+              className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit shadow-sm"
+            >
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                <Megaphone className="w-5 h-5 text-[#F26522]" />
+                <span>Post Campus Notice</span>
+              </h2>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Notice Title</label>
+                <input
+                  type="text"
+                  required
+                  value={noticeTitle}
+                  onChange={(e) => setNoticeTitle(e.target.value)}
+                  placeholder="e.g., Mid-Term Exam Schedule"
+                  className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Announcement</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={noticeMsg}
+                  onChange={(e) => setNoticeMsg(e.target.value)}
+                  placeholder="Write important notice for students..."
+                  className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={postingNotice}
+                className="w-full bg-[#F26522] hover:bg-[#d95516] disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition"
+              >
+                {postingNotice ? 'Publishing...' : 'Publish Notice'}
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                Master Marks Sheet ({masterMarks.length} records)
+              </h2>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 text-xs uppercase">
+                      <th className="py-3 px-3 font-bold">Student</th>
+                      <th className="py-3 px-3 font-bold">Batch</th>
+                      <th className="py-3 px-3 font-bold">Subject</th>
+                      <th className="py-3 px-3 font-bold">Total (185)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
+                    {masterMarks.map((m) => {
+                      const total = (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0);
+                      return (
+                        <tr key={m.id} className="hover:bg-slate-50/80">
+                          <td className="py-3 px-3 font-semibold text-[#0B1F4A]">
+                            {m.profiles?.full_name || 'Student'}
                           </td>
-                          <td className="py-3 px-3">
-                            {f.status === 'Pending' ? (
-                              <button
-                                onClick={() => handleMarkPaid(f.id)}
-                                className="bg-[#0044CC] hover:bg-[#003399] text-white px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer"
-                              >
-                                Mark Paid
-                              </button>
-                            ) : (
-                              <span className="text-xs text-slate-500">{f.paid_date || 'Cleared'}</span>
-                            )}
-                          </td>
+                          <td className="py-3 px-3 text-slate-700">{m.profiles?.batch || '—'}</td>
+                          <td className="py-3 px-3 font-semibold text-[#0044CC]">{m.subject}</td>
+                          <td className="py-3 px-3 font-bold text-slate-900">{total}</td>
                         </tr>
                       );
                     })}
@@ -752,201 +975,7 @@ export default function AdminPortalPage() {
             </div>
           </div>
         )}
-
-        {/* TAB 4: TIMETABLE */}
-        {activeTab === 'timetable' && (
-          <div className="grid lg:grid-cols-3 gap-6">
-            <form
-              onSubmit={handleAddTimetable}
-              className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3 h-fit"
-            >
-              <h2 className="text-lg font-bold">Add Timetable Slot</h2>
-              <select
-                value={ttBatch}
-                onChange={(e) => setTtBatch(e.target.value as '1st Year' | '2nd Year')}
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
-              >
-                <option value="1st Year">1st Year</option>
-                <option value="2nd Year">2nd Year</option>
-              </select>
-              <select
-                value={ttDay}
-                onChange={(e) => setTtDay(e.target.value)}
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
-              >
-                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={ttTime}
-                onChange={(e) => setTtTime(e.target.value)}
-                placeholder="Time Slot"
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="text"
-                required
-                value={ttSubject}
-                onChange={(e) => setTtSubject(e.target.value)}
-                placeholder="Subject"
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="text"
-                required
-                value={ttTeacher}
-                onChange={(e) => setTtTeacher(e.target.value)}
-                placeholder="Teacher Name"
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="text"
-                required
-                value={ttRoom}
-                onChange={(e) => setTtRoom(e.target.value)}
-                placeholder="Room"
-                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={addingTt}
-                className="w-full bg-[#F26522] hover:bg-[#D95312] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
-              >
-                {addingTt ? 'Adding...' : 'Add Slot'}
-              </button>
-            </form>
-
-            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-              <h2 className="text-lg font-bold">Scheduled Classes ({timetable.length})</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
-                      <th className="py-3 px-3">Batch</th>
-                      <th className="py-3 px-3">Day</th>
-                      <th className="py-3 px-3">Time</th>
-                      <th className="py-3 px-3">Subject</th>
-                      <th className="py-3 px-3">Teacher</th>
-                      <th className="py-3 px-3">Room</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70">
-                    {timetable.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-6 px-3 text-slate-600 text-center">
-                          No timetable slots scheduled yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      timetable.map((slot) => (
-                        <tr key={slot.id}>
-                          <td className="py-3 px-3 font-medium text-[#0044CC]">{slot.batch}</td>
-                          <td className="py-3 px-3">{slot.day}</td>
-                          <td className="py-3 px-3 font-mono text-xs">{slot.time_slot}</td>
-                          <td className="py-3 px-3 font-semibold">{slot.subject}</td>
-                          <td className="py-3 px-3 text-slate-700">{slot.teacher_name}</td>
-                          <td className="py-3 px-3 text-slate-600">{slot.room}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 5: ADMISSION & CONTACT INQUIRIES */}
-        {activeTab === 'inquiries' && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold">Admission & Contact Inquiries</h2>
-                <p className="text-xs text-slate-600">
-                  Submissions received from the Contact Us page
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={loadAdminData}
-                className="bg-slate-100 hover:bg-slate-700 text-xs font-semibold px-4 py-2 rounded-xl text-slate-800 cursor-pointer"
-              >
-                Refresh List
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
-                    <th className="py-3 px-3">Name & Contact</th>
-                    <th className="py-3 px-3">Batch / Group</th>
-                    <th className="py-3 px-3">Purpose & Message</th>
-                    <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70">
-                  {inquiries.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 px-3 text-slate-600 text-center">
-                        No inquiries submitted yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    inquiries.map((inq) => (
-                      <tr key={inq.id} className="hover:bg-[#F8FAFC]/40">
-                        <td className="py-3.5 px-3">
-                          <p className="font-semibold  text-slate-800">{inq.full_name}</p>
-                          <p className="text-xs text-[#0044CC]">{inq.phone}</p>
-                          {inq.email && <p className="text-xs text-slate-600">{inq.email}</p>}
-                        </td>
-                        <td className="py-3.5 px-3 text-xs text-slate-700">{inq.batch}</td>
-                        <td className="py-3.5 px-3">
-                          <span className="inline-block text-xs font-medium text-blue-300 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full mb-1">
-                            {inq.inquiry_type}
-                          </span>
-                          <p className="text-xs text-slate-600 max-w-xs">{inq.message || 'â€”'}</p>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <select
-                            value={inq.status || 'New'}
-                            onChange={(e) => handleInquiryStatusChange(inq.id, e.target.value)}
-                            className="bg-[#F8FAFC] border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800"
-                          >
-                            <option value="New">New</option>
-                            <option value="Contacted">Contacted</option>
-                            <option value="Enrolled">Enrolled</option>
-                          </select>
-                        </td>
-                        <td className="py-3.5 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteInquiry(inq.id)}
-                            className="inline-flex items-center gap-1 text-xs text-red-400 hover:text-red-300 bg-red-500/10 border border-red-500/20 px-3 py-1.5 rounded-lg cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );
 }
-
-
-
-
