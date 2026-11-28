@@ -159,7 +159,7 @@ export default function ContactUsPage() {
             </div>
             <h3 className="font-bold text-base">Main Campus</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Block 13-D, Main University Road, Near NED Gate, Gulshan-e-Iqbal, Karachi
+              Khyber Road, Hadeed Gulshan, Phase 1 Bin Qasim Town, Karachi,
             </p>
           </div>
 
@@ -169,7 +169,7 @@ export default function ContactUsPage() {
             </div>
             <h3 className="font-bold text-base">Phone & WhatsApp</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              +92 300 8245910
+              +92 333 3318633
               <br />
               021-34829104 (Admin Office)
             </p>
@@ -341,12 +341,12 @@ export default function ContactUsPage() {
                   <div className="w-14 h-14 rounded-2xl bg-[#0044CC]/20 border border-blue-500/40 flex items-center justify-center mx-auto">
                     <Building2 className="w-7 h-7 text-[#0044CC]" />
                   </div>
-                  <h4 className="font-bold text-lg">Gulshan-e-Iqbal Main Campus</h4>
+                  <h4 className="font-bold text-lg">Gulshan-e-Hadeed Main Campus</h4>
                   <p className="text-xs text-slate-700 max-w-xs mx-auto">
-                    Block 13-D, Main University Road, Opposite Safari Park Gate, Karachi
+                    Khyber Road, Hadeed Gulshan, Phase 1 Bin Qasim Town, Karachi,
                   </p>
                   <a
-                    href="https://maps.google.com/?q=Gulshan-e-Iqbal+Karachi"
+                    href="https://maps.google.com/?q=Gulshan-e-Hadeed+Karachi"
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0044CC] hover:text-blue-300 pt-1"
@@ -504,7 +504,7 @@ export default function ContactUsPage() {
             <ul className="space-y-2.5 text-sm text-slate-600">
               <li className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-[#0044CC] shrink-0 mt-1" />
-                <span>Block 13-D, Gulshan-e-Iqbal, Karachi</span>
+                <span>Khyber Road, Hadeed Gulshan, Phase 1 Bin Qasim Town, Karachi,</span>
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-[#0044CC] shrink-0" />
@@ -525,7 +525,7 @@ export default function ContactUsPage() {
         <div className="border-t border-slate-200">
           <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
             <p>© 2026 E-Complex College. All rights reserved.</p>
-            <p>Digital Academic Management System • 1st & 2nd Year</p>
+            <p>E-Complex College • 1st & 2nd Year</p>
           </div>
         </div>
       </footer>

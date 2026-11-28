@@ -708,7 +708,7 @@ export default function HomePage() {
                 <div>
                   <h4 className="font-bold text-sm text-slate-900">College Campus</h4>
                   <p className="text-xs text-slate-600 mt-1">
-                    Block 13-D, Main University Road, Gulshan-e-Iqbal, Karachi
+                    Khyber Road, Hadeed Gulshan, Phase 1 Bin Qasim Town, Karachi,
                   </p>
                 </div>
               </div>
@@ -717,7 +717,7 @@ export default function HomePage() {
                 <Phone className="w-5 h-5 text-[#0044CC] shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-bold text-sm text-slate-900">Admissions Desk</h4>
-                  <p className="text-xs text-slate-600 mt-1">+92 300 8245910 / 021-34829104</p>
+                  <p className="text-xs text-slate-600 mt-1">+92 333 3318633 / 021-34829104</p>
                 </div>
               </div>
 

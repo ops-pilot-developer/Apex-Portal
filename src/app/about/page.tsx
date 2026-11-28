@@ -74,9 +74,9 @@ export default function AboutUsPage() {
 
   const teamMembers = [
     {
-      name: 'Prof. Kamran Siddiqui',
-      role: 'Head of Physics Department',
-      qualification: 'M.Sc. Physics • 14+ Years Experience',
+      name: 'Prof. Tanveer Ahmed',
+      role: 'Head of Chemistry Department',
+      qualification: 'M.Sc. Chemistry • 14+ Years Experience',
       badge: 'Pre-Engineering & Pre-Medical',
       icon: Atom,
       accent: 'text-[#0044CC] bg-blue-50 border-blue-200',
@@ -90,7 +90,7 @@ export default function AboutUsPage() {
       accent: 'text-[#0044CC] bg-blue-50 border-blue-200',
     },
     {
-      name: 'Prof. Salman Ahmed',
+      name: 'Prof. Mohsin Ahmed',
       role: 'Lead Mathematics Lecturer',
       qualification: 'M.Phil. Mathematics • 12+ Years Experience',
       badge: 'Calculus & Analytical Geometry',
@@ -106,7 +106,7 @@ export default function AboutUsPage() {
       accent: 'text-[#0044CC] bg-blue-50 border-blue-200',
     },
     {
-      name: 'Engr. Bilal Raza',
+      name: 'Engr. Umer Shahid',
       role: 'Computer Science & IT Lead',
       qualification: 'B.E. Software Engineering • 8+ Years Experience',
       badge: 'ICS & Digital Campus Lead',
@@ -114,7 +114,7 @@ export default function AboutUsPage() {
       accent: 'text-[#F26522] bg-orange-50 border-orange-200',
     },
     {
-      name: 'Prof. Tariq Jamil',
+      name: 'Prof. Tahir Ali',
       role: 'Head of Commerce & Economics',
       qualification: 'M.Com, MBA Finance • 13+ Years Experience',
       badge: 'I.Com & Business Studies',
@@ -283,7 +283,7 @@ export default function AboutUsPage() {
               TM
             </div>
             <div>
-              <h3 className="text-xl font-extrabold text-slate-900">Dr. Tariq Mahmood</h3>
+              <h3 className="text-xl font-extrabold text-slate-900">Umair Shahid</h3>
               <p className="text-sm text-[#0044CC] font-bold">Principal &amp; Founder</p>
               <p className="text-xs text-slate-600 mt-1">
                 Ph.D. Education Leadership • M.Sc. Physics
