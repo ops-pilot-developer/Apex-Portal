@@ -21,6 +21,9 @@ import {
   Target,
   Sparkles,
   Award,
+  X,
+  Receipt,
+  GraduationCap,
 } from 'lucide-react';
 
 interface UserProfile {
@@ -123,6 +126,10 @@ export default function StudentPortalPage() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
+  // Branded Document Modal State ('challan' | 'transcript' | null)
+  const [activeDoc, setActiveDoc] = useState<'challan' | 'transcript' | null>(null);
+  const [selectedFee, setSelectedFee] = useState<FeeRow | null>(null);
+
   const showNotice = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
@@ -208,6 +215,20 @@ export default function StudentPortalPage() {
     router.push('/login');
   };
 
+  const openFeeVoucher = (fee: FeeRow) => {
+    setSelectedFee(fee);
+    setActiveDoc('challan');
+  };
+
+  const openOfficialTranscript = () => {
+    setSelectedFee(null);
+    setActiveDoc('transcript');
+  };
+
+  const triggerPdfPrint = () => {
+    window.print();
+  };
+
   const totalObtained = marks.reduce(
     (sum, m) => sum + (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0),
     0
@@ -224,7 +245,6 @@ export default function StudentPortalPage() {
     .filter((f) => f.status === 'Pending')
     .reduce((sum, f) => sum + (f.amount || 0), 0);
 
-  // AI Academic Advisor & Weak-Area Diagnostic Engine
   const advisorInsights = useMemo(() => {
     const subjectMap = new Map<string, { present: number; total: number }>();
     attendance.forEach((a) => {
@@ -283,7 +303,7 @@ export default function StudentPortalPage() {
           ? reasons.join(' • ')
           : `Consistent ${pct.toFixed(1)}% score with strong exam readiness`;
 
-      const targetAOne = Math.ceil(185 * 0.8); // 148 marks for 80% A-1 benchmark
+      const targetAOne = Math.ceil(185 * 0.8);
       const marksNeededForAOne = Math.max(0, targetAOne - subTotal);
 
       let actionTip = `Maintain revision pace and solve past 5-year ${m.subject} Board papers.`;
@@ -354,9 +374,235 @@ export default function StudentPortalPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      {/* BRANDED PRINTABLE DOCUMENT MODAL (FEE CHALLAN / RECEIPT & OFFICIAL TRANSCRIPT) */}
+      {activeDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-8 print:shadow-none print:border-0 print:my-0 print:max-w-none">
+            {/* Modal Action Bar (Hidden when printing/saving PDF) */}
+            <div className="bg-[#0B1F4A] text-white px-6 py-3.5 flex items-center justify-between gap-3 print:hidden">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                {activeDoc === 'challan' ? (
+                  <>
+                    <Receipt className="w-4 h-4 text-[#F26522]" />
+                    <span>
+                      {selectedFee?.status === 'Paid'
+                        ? 'Official Paid Fee Receipt'
+                        : 'Branded Fee Challan Voucher'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <GraduationCap className="w-4 h-4 text-[#F26522]" />
+                    <span>Official Academic Transcript</span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={triggerPdfPrint}
+                  className="bg-[#F26522] hover:bg-[#d95516] text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print / Save PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveDoc(null)}
+                  className="bg-white/10 hover:bg-white/20 text-white p-1.5 rounded-lg cursor-pointer transition"
+                  aria-label="Close document"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Branded Letterhead Body */}
+            <div className="p-6 sm:p-8 space-y-6 bg-white">
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#F26522] rounded-full" />
+
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src="/logo.jpg"
+                    alt="E-Complex College Logo"
+                    className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[#0B1F4A]">
+                      E-Complex College
+                    </h2>
+                    <p className="text-xs font-bold text-[#0044CC] uppercase tracking-wider">
+                      Science, Commerce &amp; Arts • Intermediate Wing
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Block 13-D, Gulshan-e-Iqbal, Karachi • +92 300 8245910
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-left sm:text-right">
+                  <span className="inline-block text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-[#0044CC]/10 text-[#0044CC]">
+                    {activeDoc === 'challan'
+                      ? selectedFee?.status === 'Paid'
+                        ? 'PAID FEE RECEIPT'
+                        : 'FEE CHALLAN VOUCHER'
+                      : 'OFFICIAL TRANSCRIPT'}
+                  </span>
+                  <p className="text-xs font-semibold text-slate-600 mt-1.5">
+                    Ref ID: #{activeDoc === 'challan' ? `CH-${selectedFee?.id || '001'}` : `TR-${user.roll_no || 'STD'}`}
+                  </p>
+                </div>
+              </div>
+
+              {/* Student Info Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs">
+                <div>
+                  <p className="text-slate-500 font-semibold uppercase text-[10px]">Student Name</p>
+                  <p className="font-extrabold text-[#0B1F4A] text-sm mt-0.5">{user.full_name}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-semibold uppercase text-[10px]">Roll Number</p>
+                  <p className="font-bold text-slate-800 text-sm mt-0.5">#{user.roll_no || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-semibold uppercase text-[10px]">Batch</p>
+                  <p className="font-bold text-slate-800 text-sm mt-0.5">{user.batch || '1st Year'}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 font-semibold uppercase text-[10px]">Academic Group</p>
+                  <p className="font-bold text-slate-800 text-sm mt-0.5">{user.student_group || 'General'}</p>
+                </div>
+              </div>
+
+              {activeDoc === 'challan' && selectedFee && (
+                <div className="space-y-4">
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left border-collapse text-sm">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+                          <th className="py-3 px-4 font-bold">Fee Description</th>
+                          <th className="py-3 px-4 font-bold">Billing Period</th>
+                          <th className="py-3 px-4 font-bold">Status</th>
+                          <th className="py-3 px-4 font-bold text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="border-b border-slate-200">
+                          <td className="py-3.5 px-4 font-bold text-[#0B1F4A]">
+                            Intermediate Coaching Tuition Fee
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-700">{selectedFee.month}</td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-xs font-extrabold uppercase ${
+                                selectedFee.status === 'Paid'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-orange-50 text-[#F26522] border border-orange-200'
+                              }`}
+                            >
+                              {selectedFee.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 font-extrabold text-right text-[#0044CC]">
+                            Rs. {(selectedFee.amount || 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div>
+                      <p>
+                        <strong>Payment Date:</strong> {selectedFee.paid_date || 'Awaiting Clearance'}
+                      </p>
+                      <p className="mt-1">
+                        Please retain this voucher/receipt for college accounts &amp; parent records.
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[11px] uppercase font-bold text-slate-500">Total Payable / Cleared</p>
+                      <p className="text-xl font-extrabold text-[#0B1F4A]">
+                        Rs. {(selectedFee.amount || 0).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeDoc === 'transcript' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                      <p className="text-[10px] font-bold uppercase text-slate-600">Aggregate Marks</p>
+                      <p className="text-lg font-extrabold text-[#0044CC] mt-0.5">
+                        {totalObtained} / {totalMax || 0}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <p className="text-[10px] font-bold uppercase text-slate-600">Overall Percentage</p>
+                      <p className="text-lg font-extrabold text-[#0B1F4A] mt-0.5">{percentage}%</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-orange-50 border border-orange-200">
+                      <p className="text-[10px] font-bold uppercase text-slate-600">Attendance Rate</p>
+                      <p className="text-lg font-extrabold text-[#F26522] mt-0.5">{attendancePct}%</p>
+                    </div>
+                  </div>
+
+                  {marks.length > 0 && (
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+                            <th className="py-2.5 px-3 font-bold">Subject</th>
+                            <th className="py-2.5 px-3 font-bold">Monthly (35)</th>
+                            <th className="py-2.5 px-3 font-bold">Mid (50)</th>
+                            <th className="py-2.5 px-3 font-bold">Pre-Board (100)</th>
+                            <th className="py-2.5 px-3 font-bold">Total (185)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {marks.map((m) => {
+                            const t = (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0);
+                            return (
+                              <tr key={m.id}>
+                                <td className="py-2.5 px-3 font-bold text-[#0B1F4A]">{m.subject}</td>
+                                <td className="py-2.5 px-3">{m.monthly_test ?? 0}</td>
+                                <td className="py-2.5 px-3">{m.mid_term ?? 0}</td>
+                                <td className="py-2.5 px-3">{m.pre_board ?? 0}</td>
+                                <td className="py-2.5 px-3 font-extrabold text-[#0044CC]">{t}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Official Signature Footer */}
+              <div className="pt-6 border-t border-slate-200 flex items-end justify-between gap-6 text-xs text-slate-600">
+                <div>
+                  <p className="font-semibold text-slate-500">System Generated Record</p>
+                  <p className="text-[11px] text-slate-400">E-Complex College Digital Portal</p>
+                </div>
+                <div className="text-center">
+                  <div className="w-40 border-b border-slate-400 mb-1.5" />
+                  <p className="font-bold text-[#0B1F4A]">Head Incharge / Principal</p>
+                  <p className="text-[11px] text-slate-500">Authorized Signatory &amp; Stamp</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-[#0044CC] px-4 py-3 text-sm font-semibold text-white shadow-lg">
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-[#0044CC] px-4 py-3 text-sm font-semibold text-white shadow-lg print:hidden">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{toast}</span>
         </div>
@@ -398,8 +644,7 @@ export default function StudentPortalPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Announcements Banner */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8 print:hidden">
         {announcements.length > 0 && (
           <div className="bg-white border border-slate-200 border-l-4 border-l-[#F26522] rounded-2xl p-4 sm:p-5 shadow-sm space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F26522]">
@@ -456,7 +701,7 @@ export default function StudentPortalPage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm print:hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
           {[
             { id: 'advisor', label: 'AI Academic Advisor', icon: BrainCircuit },
             { id: 'reports', label: 'Marks & Progress Report', icon: FileText },
@@ -487,10 +732,9 @@ export default function StudentPortalPage() {
           })}
         </div>
 
-        {/* TAB 0: AI ACADEMIC ADVISOR & WEAK-AREA DETECTOR */}
+        {/* TAB 0: AI ACADEMIC ADVISOR */}
         {activeTab === 'advisor' && (
           <div className="space-y-6">
-            {/* Hero Diagnostic Banner */}
             <div className="bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#0B1F4A] rounded-2xl p-6 text-white shadow-md">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-2 max-w-2xl">
@@ -535,146 +779,142 @@ export default function StudentPortalPage() {
                 </p>
               </div>
             ) : (
-              <>
-                {/* Priority Weak-Area Alerts */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                    <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
-                        <AlertTriangle className="w-5 h-5 text-[#F26522]" />
-                        <span>
-                          Detected Focus Areas ({advisorInsights.weakSubjects.length})
-                        </span>
-                      </h3>
-                      <span className="text-xs font-semibold text-slate-500">
-                        Sorted by Priority
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                    <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5 text-[#F26522]" />
+                      <span>
+                        Detected Focus Areas ({advisorInsights.weakSubjects.length})
                       </span>
-                    </div>
-
-                    {advisorInsights.weakSubjects.length === 0 ? (
-                      <div className="p-5 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-3">
-                        <Award className="w-6 h-6 text-[#0044CC] shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-sm font-extrabold text-[#0B1F4A]">
-                            Zero Weak Subjects Detected!
-                          </p>
-                          <p className="text-xs sm:text-sm text-slate-700 mt-1">
-                            Every evaluated subject is currently performing above the 68% benchmark with steady attendance. Keep practicing full-length Board past papers!
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-3.5">
-                        {advisorInsights.weakSubjects.map((item) => (
-                          <div
-                            key={item.subject}
-                            className={`p-4 rounded-xl border space-y-2 ${
-                              item.riskLevel === 'critical'
-                                ? 'bg-orange-50/70 border-orange-300'
-                                : 'bg-slate-50 border-slate-200'
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-extrabold text-[#0B1F4A]">
-                                  {item.subject}
-                                </span>
-                                <span
-                                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
-                                    item.riskLevel === 'critical'
-                                      ? 'bg-[#F26522] text-white'
-                                      : 'bg-amber-100 text-amber-800 border border-amber-300'
-                                  }`}
-                                >
-                                  {item.riskLevel === 'critical' ? 'High Priority' : 'Needs Boost'}
-                                </span>
-                              </div>
-                              <span className="text-sm font-extrabold text-[#0044CC]">
-                                {item.pct.toFixed(1)}% ({item.subTotal}/185)
-                              </span>
-                            </div>
-
-                            <p className="text-xs text-slate-700 font-medium">{item.reason}</p>
-
-                            <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
-                              <Target className="w-4 h-4 text-[#0044CC] shrink-0 mt-0.5" />
-                              <span>
-                                <strong>Recommended Action:</strong> {item.actionTip}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    </h3>
+                    <span className="text-xs font-semibold text-slate-500">
+                      Sorted by Priority
+                    </span>
                   </div>
 
-                  {/* Subject-by-Subject Score & Trend Breakdown */}
-                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                    <div className="border-b border-slate-200 pb-3">
-                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
-                        Subject Mastery &amp; Trend
-                      </h3>
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        Score progression from Monthly Test to Pre-Board
-                      </p>
+                  {advisorInsights.weakSubjects.length === 0 ? (
+                    <div className="p-5 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-3">
+                      <Award className="w-6 h-6 text-[#0044CC] shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm font-extrabold text-[#0B1F4A]">
+                          Zero Weak Subjects Detected!
+                        </p>
+                        <p className="text-xs sm:text-sm text-slate-700 mt-1">
+                          Every evaluated subject is currently performing above the 68% benchmark with steady attendance. Keep practicing full-length Board past papers!
+                        </p>
+                      </div>
                     </div>
-
-                    <div className="space-y-4">
-                      {advisorInsights.diagnostics.map((d) => (
-                        <div key={d.subject} className="space-y-1.5">
-                          <div className="flex items-center justify-between text-xs sm:text-sm">
-                            <span className="font-bold text-[#0B1F4A]">{d.subject}</span>
+                  ) : (
+                    <div className="space-y-3.5">
+                      {advisorInsights.weakSubjects.map((item) => (
+                        <div
+                          key={item.subject}
+                          className={`p-4 rounded-xl border space-y-2 ${
+                            item.riskLevel === 'critical'
+                              ? 'bg-orange-50/70 border-orange-300'
+                              : 'bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              {d.trend === 'improving' && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                                  <TrendingUp className="w-3 h-3" /> Improving
-                                </span>
-                              )}
-                              {d.trend === 'declining' && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F26522] bg-orange-50 px-2 py-0.5 rounded-full">
-                                  <TrendingDown className="w-3 h-3" /> Dropping
-                                </span>
-                              )}
-                              <span className="font-extrabold text-slate-900">
-                                {d.pct.toFixed(0)}%
+                              <span className="text-sm font-extrabold text-[#0B1F4A]">
+                                {item.subject}
+                              </span>
+                              <span
+                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                                  item.riskLevel === 'critical'
+                                    ? 'bg-[#F26522] text-white'
+                                    : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                }`}
+                              >
+                                {item.riskLevel === 'critical' ? 'High Priority' : 'Needs Boost'}
                               </span>
                             </div>
-                          </div>
-
-                          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all ${
-                                d.riskLevel === 'critical'
-                                  ? 'bg-[#F26522]'
-                                  : d.riskLevel === 'moderate'
-                                  ? 'bg-amber-500'
-                                  : 'bg-[#0044CC]'
-                              }`}
-                              style={{ width: `${Math.min(100, Math.max(4, d.pct))}%` }}
-                            />
-                          </div>
-
-                          <div className="flex justify-between text-[11px] text-slate-500">
-                            <span>
-                              {d.marksNeededForAOne > 0
-                                ? `+${d.marksNeededForAOne} marks needed for A-1 (80%)`
-                                : 'A-1 Benchmark Achieved'}
+                            <span className="text-sm font-extrabold text-[#0044CC]">
+                              {item.pct.toFixed(1)}% ({item.subTotal}/185)
                             </span>
+                          </div>
+
+                          <p className="text-xs text-slate-700 font-medium">{item.reason}</p>
+
+                          <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
+                            <Target className="w-4 h-4 text-[#0044CC] shrink-0 mt-0.5" />
                             <span>
-                              Att: {d.attendancePct !== null ? `${d.attendancePct.toFixed(0)}%` : 'N/A'}
+                              <strong>Recommended Action:</strong> {item.actionTip}
                             </span>
                           </div>
                         </div>
                       ))}
                     </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                  <div className="border-b border-slate-200 pb-3">
+                    <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                      Subject Mastery &amp; Trend
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Score progression from Monthly Test to Pre-Board
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    {advisorInsights.diagnostics.map((d) => (
+                      <div key={d.subject} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs sm:text-sm">
+                          <span className="font-bold text-[#0B1F4A]">{d.subject}</span>
+                          <div className="flex items-center gap-2">
+                            {d.trend === 'improving' && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                <TrendingUp className="w-3 h-3" /> Improving
+                              </span>
+                            )}
+                            {d.trend === 'declining' && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F26522] bg-orange-50 px-2 py-0.5 rounded-full">
+                                <TrendingDown className="w-3 h-3" /> Dropping
+                              </span>
+                            )}
+                            <span className="font-extrabold text-slate-900">
+                              {d.pct.toFixed(0)}%
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              d.riskLevel === 'critical'
+                                ? 'bg-[#F26522]'
+                                : d.riskLevel === 'moderate'
+                                ? 'bg-amber-500'
+                                : 'bg-[#0044CC]'
+                            }`}
+                            style={{ width: `${Math.min(100, Math.max(4, d.pct))}%` }}
+                          />
+                        </div>
+
+                        <div className="flex justify-between text-[11px] text-slate-500">
+                          <span>
+                            {d.marksNeededForAOne > 0
+                              ? `+${d.marksNeededForAOne} marks needed for A-1 (80%)`
+                              : 'A-1 Benchmark Achieved'}
+                          </span>
+                          <span>
+                            Att: {d.attendancePct !== null ? `${d.attendancePct.toFixed(0)}%` : 'N/A'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         )}
 
-        {/* TAB 1: MARKS & PROGRESS REPORT */}
+        {/* TAB 1: MARKS & PROGRESS REPORT + OFFICIAL TRANSCRIPT */}
         {activeTab === 'reports' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
@@ -686,11 +926,11 @@ export default function StudentPortalPage() {
               </div>
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="bg-[#F26522] hover:bg-[#d95516] text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 print:hidden cursor-pointer transition"
+                onClick={openOfficialTranscript}
+                className="bg-[#F26522] hover:bg-[#d95516] text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 cursor-pointer transition"
               >
-                <Printer className="w-4 h-4" />
-                <span>Print Report</span>
+                <GraduationCap className="w-4 h-4" />
+                <span>Official Transcript PDF</span>
               </button>
             </div>
 
@@ -864,7 +1104,7 @@ export default function StudentPortalPage() {
           </div>
         )}
 
-        {/* TAB 4: FEE STATUS */}
+        {/* TAB 4: FEE STATUS + BRANDED CHALLAN / PAID RECEIPT */}
         {activeTab === 'fees' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <div className="border-b border-slate-200 pb-3">
@@ -887,6 +1127,7 @@ export default function StudentPortalPage() {
                       <th className="py-3 px-4 font-bold">Amount</th>
                       <th className="py-3 px-4 font-bold">Status</th>
                       <th className="py-3 px-4 font-bold">Paid Date</th>
+                      <th className="py-3 px-4 font-bold">Voucher / Receipt</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
@@ -906,6 +1147,16 @@ export default function StudentPortalPage() {
                           </span>
                         </td>
                         <td className="py-3 px-4 text-slate-600">{f.paid_date || '—'}</td>
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => openFeeVoucher(f)}
+                            className="bg-[#0044CC] hover:bg-[#0B1F4A] text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>{f.status === 'Paid' ? 'Paid Receipt PDF' : 'Challan PDF'}</span>
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
