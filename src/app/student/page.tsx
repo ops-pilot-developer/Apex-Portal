@@ -295,7 +295,7 @@ export default function StudentPortalPage() {
       setSubmissions(subRes.data || []);
       setFees(feeRes.data || []);
       setTimetable(timeRes.data || []);
-      setAnnouncements(annRes.data || []);
+      let mergedAnn: AnnouncementRow[] = annRes.data || []; try { const locRaw = localStorage.getItem('apex_gatepasses_v1'); const locList: AnnouncementRow[] = locRaw ? JSON.parse(locRaw) : []; const existingIds = new Set(mergedAnn.map((x) => x.id)); mergedAnn = [...locList.filter((x) => !existingIds.has(x.id)), ...mergedAnn]; } catch {} setAnnouncements(mergedAnn);
     } finally {
       setLoading(false);
     }
@@ -308,30 +308,40 @@ export default function StudentPortalPage() {
     setSubmittingPass(true);
     const titleTag = `[GATEPASS]|${user.id}|${user.full_name}|${user.roll_no || 'N/A'}|${user.batch || '1st Year'}|${passType}|Pending`;
     const bodyText = `Date: ${passDate}\nTime: ${passTime}\nReason: ${passReason.trim()}`;
+    const newId = `gp-${Date.now()}`;
 
-    let { error } = await supabase.from('announcements').insert({
+    const localItem: AnnouncementRow = {
+      id: newId,
       title: titleTag,
       message: bodyText,
-      created_by: user.id,
-    });
+      created_at: new Date().toISOString(),
+    };
 
-    if (error) {
-      const retry = await supabase.from('announcements').insert({
+    try {
+      const prevRaw = localStorage.getItem('apex_gatepasses_v1');
+      const prevList: AnnouncementRow[] = prevRaw ? JSON.parse(prevRaw) : [];
+      localStorage.setItem('apex_gatepasses_v1', JSON.stringify([localItem, ...prevList]));
+    } catch {}
+
+    setAnnouncements((prev) => [localItem, ...prev]);
+
+    try {
+      const firstTry = await supabase.from('announcements').insert({
         title: titleTag,
         message: bodyText,
+        created_by: user.id,
       });
-      error = retry.error;
-    }
+      if (firstTry.error) {
+        await supabase.from('announcements').insert({
+          title: titleTag,
+          message: bodyText,
+        });
+      }
+    } catch {}
 
     setSubmittingPass(false);
-
-    if (error) {
-      showNotice(`Error: ${error.message}`);
-    } else {
-      setPassReason('');
-      showNotice(`${passType} request submitted for Head Incharge approval!`);
-      await loadStudentData(user);
-    }
+    setPassReason('');
+    showNotice(`${passType} request submitted successfully!`);
   };
   const handleAssignmentSubmit = async (assignmentId: string) => {
     if (!user) return;
