@@ -27,6 +27,8 @@ import {
   BarChart3,
   CalendarDays,
   IdCard,
+  DoorOpen,
+  Send,
 } from 'lucide-react';
 
 interface UserProfile {
@@ -92,6 +94,18 @@ interface AnnouncementRow {
   title: string;
   message: string;
   created_at: string;
+}
+
+interface GatePassRecord {
+  id: string;
+  passType: 'Early Gate-Pass' | 'Full-Day Leave';
+  dateLabel: string;
+  timeLabel: string;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  studentName: string;
+  rollNo: string;
+  batch: string;
 }
 
 interface SubjectDiagnostic {
@@ -172,11 +186,45 @@ const DEFAULT_EXAM_SCHEDULE: ExamScheduleItem[] = [
   },
 ];
 
+function parseGatePassAnnouncements(rows: AnnouncementRow[]): GatePassRecord[] {
+  const list: GatePassRecord[] = [];
+  rows.forEach((row) => {
+    if (!row.title || !row.title.startsWith('[GATEPASS]')) return;
+    const parts = row.title.split('|');
+    const studentId = parts[1] || '';
+    const studentName = parts[2] || 'Student';
+    const rollNo = parts[3] || 'N/A';
+    const batch = parts[4] || '1st Year';
+    const passType = parts[5] === 'Full-Day Leave' ? 'Full-Day Leave' : 'Early Gate-Pass';
+    const statusRaw = parts[6] || 'Pending';
+    const status: 'Pending' | 'Approved' | 'Rejected' =
+      statusRaw === 'Approved' || statusRaw === 'Rejected' ? statusRaw : 'Pending';
+
+    const msgLines = (row.message || '').split('\n');
+    const dateLine = (msgLines[0] || '').replace('Date:', '').trim();
+    const timeLine = (msgLines[1] || '').replace('Time:', '').trim();
+    const reasonLine = (msgLines[2] || '').replace('Reason:', '').trim();
+
+    list.push({
+      id: row.id,
+      passType,
+      dateLabel: dateLine || 'Today',
+      timeLabel: timeLine || 'As requested',
+      reason: reasonLine || row.message,
+      status,
+      studentName: studentId ? studentName : studentName,
+      rollNo,
+      batch,
+    });
+  });
+  return list;
+}
+
 export default function StudentPortalPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'advisor' | 'reports' | 'attendance' | 'assignments' | 'fees' | 'timetable' | 'datesheet'
+    'advisor' | 'reports' | 'datesheet' | 'gatepass' | 'attendance' | 'assignments' | 'fees' | 'timetable'
   >('advisor');
   const [loading, setLoading] = useState(true);
 
@@ -188,12 +236,19 @@ export default function StudentPortalPage() {
   const [timetable, setTimetable] = useState<TimetableRow[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementRow[]>([]);
 
+  const [passType, setPassType] = useState<'Early Gate-Pass' | 'Full-Day Leave'>('Early Gate-Pass');
+  const [passDate, setPassDate] = useState('2026-12-04');
+  const [passTime, setPassTime] = useState('11:30 AM');
+  const [passReason, setPassReason] = useState('');
+  const [submittingPass, setSubmittingPass] = useState(false);
+
   const [answerMap, setAnswerMap] = useState<{ [assignmentId: string]: string }>({});
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
-  const [activeDoc, setActiveDoc] = useState<'challan' | 'transcript' | 'rollslip' | null>(null);
+  const [activeDoc, setActiveDoc] = useState<'challan' | 'transcript' | 'rollslip' | 'passslip' | null>(null);
   const [selectedFee, setSelectedFee] = useState<FeeRow | null>(null);
+  const [selectedPass, setSelectedPass] = useState<GatePassRecord | null>(null);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -231,7 +286,7 @@ export default function StudentPortalPage() {
         supabase.from('submissions').select('*').eq('student_id', student.id),
         supabase.from('fees').select('*').eq('student_id', student.id).order('id', { ascending: false }),
         supabase.from('timetable').select('*').eq('batch', student.batch || '1st Year'),
-        supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(5),
+        supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
       ]);
 
       setMarks(marksRes.data || []);
@@ -243,6 +298,30 @@ export default function StudentPortalPage() {
       setAnnouncements(annRes.data || []);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCreateGatePass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !passReason.trim()) return;
+
+    setSubmittingPass(true);
+    const titleTag = `[GATEPASS]|${user.id}|${user.full_name}|${user.roll_no || 'N/A'}|${user.batch || '1st Year'}|${passType}|Pending`;
+    const bodyText = `Date: ${passDate}\nTime: ${passTime}\nReason: ${passReason.trim()}`;
+
+    const { error } = await supabase.from('announcements').insert({
+      title: titleTag,
+      message: bodyText,
+      created_by: user.id,
+    });
+    setSubmittingPass(false);
+
+    if (error) {
+      showNotice('Could not submit request. Please try again.');
+    } else {
+      setPassReason('');
+      showNotice(`${passType} request submitted for Head Incharge approval!`);
+      await loadStudentData(user);
     }
   };
 
@@ -282,22 +361,44 @@ export default function StudentPortalPage() {
 
   const openFeeVoucher = (fee: FeeRow) => {
     setSelectedFee(fee);
+    setSelectedPass(null);
     setActiveDoc('challan');
   };
 
   const openOfficialTranscript = () => {
     setSelectedFee(null);
+    setSelectedPass(null);
     setActiveDoc('transcript');
   };
 
   const openRollNumberSlip = () => {
     setSelectedFee(null);
+    setSelectedPass(null);
     setActiveDoc('rollslip');
+  };
+
+  const openApprovedPassSlip = (rec: GatePassRecord) => {
+    setSelectedFee(null);
+    setSelectedPass(rec);
+    setActiveDoc('passslip');
   };
 
   const triggerPdfPrint = () => {
     window.print();
   };
+
+  const myGatePasses = useMemo(() => {
+    if (!user) return [];
+    return parseGatePassAnnouncements(announcements).filter((item) => {
+      const rawRow = announcements.find((r) => r.id === item.id);
+      return rawRow?.title?.includes(`|${user.id}|`);
+    });
+  }, [announcements, user]);
+
+  const campusNotices = useMemo(
+    () => announcements.filter((a) => !(a.title || '').startsWith('[GATEPASS]')).slice(0, 5),
+    [announcements]
+  );
 
   const examSchedule = useMemo<ExamScheduleItem[]>(() => {
     const customExamSlots = timetable.filter((t) =>
@@ -467,7 +568,6 @@ export default function StudentPortalPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* BRANDED PRINTABLE MODAL: FEE CHALLAN, OFFICIAL TRANSCRIPT & ROLL NUMBER SLIP */}
       {activeDoc && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
           <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-8 print:shadow-none print:border-0 print:my-0 print:max-w-none">
@@ -487,10 +587,15 @@ export default function StudentPortalPage() {
                     <GraduationCap className="w-4 h-4 text-[#F26522]" />
                     <span>Official Academic Transcript</span>
                   </>
-                ) : (
+                ) : activeDoc === 'rollslip' ? (
                   <>
                     <IdCard className="w-4 h-4 text-[#F26522]" />
                     <span>Official Examination Roll Number Slip</span>
+                  </>
+                ) : (
+                  <>
+                    <DoorOpen className="w-4 h-4 text-[#F26522]" />
+                    <span>Approved Campus Gate-Pass / Leave Slip</span>
                   </>
                 )}
               </div>
@@ -546,7 +651,9 @@ export default function StudentPortalPage() {
                         : 'FEE CHALLAN VOUCHER'
                       : activeDoc === 'transcript'
                       ? 'OFFICIAL TRANSCRIPT'
-                      : 'ROLL NUMBER SLIP'}
+                      : activeDoc === 'rollslip'
+                      ? 'ROLL NUMBER SLIP'
+                      : 'CAMPUS GATE-PASS'}
                   </span>
                   <p className="text-xs font-semibold text-slate-600 mt-1.5">
                     Ref ID: #
@@ -554,7 +661,9 @@ export default function StudentPortalPage() {
                       ? `CH-${selectedFee?.id || '001'}`
                       : activeDoc === 'transcript'
                       ? `TR-${user.roll_no || 'STD'}`
-                      : `SLIP-${user.roll_no || 'STD'}`}
+                      : activeDoc === 'rollslip'
+                      ? `SLIP-${user.roll_no || 'STD'}`
+                      : `GP-${selectedPass?.id || '001'}`}
                   </p>
                 </div>
               </div>
@@ -577,6 +686,25 @@ export default function StudentPortalPage() {
                   <p className="font-bold text-slate-800 text-sm mt-0.5">{user.student_group || 'General'}</p>
                 </div>
               </div>
+
+              {activeDoc === 'passslip' && selectedPass && (
+                <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#0B1F4A] text-base">
+                      {selectedPass.passType}
+                    </span>
+                    <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {selectedPass.status}
+                    </span>
+                  </div>
+                  <p className="text-slate-700">
+                    <strong>Date:</strong> {selectedPass.dateLabel} • <strong>Time / Slot:</strong> {selectedPass.timeLabel}
+                  </p>
+                  <p className="text-slate-700">
+                    <strong>Reason:</strong> {selectedPass.reason}
+                  </p>
+                </div>
+              )}
 
               {activeDoc === 'challan' && selectedFee && (
                 <div className="space-y-4">
@@ -774,14 +902,14 @@ export default function StudentPortalPage() {
       </header>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8 print:hidden">
-        {announcements.length > 0 && (
+        {campusNotices.length > 0 && (
           <div className="bg-white border border-slate-200 border-l-4 border-l-[#F26522] rounded-2xl p-4 sm:p-5 shadow-sm space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F26522]">
               <Megaphone className="w-4 h-4" />
               <span>Latest Campus Notices</span>
             </div>
             <div className="space-y-1.5">
-              {announcements.map((a) => (
+              {campusNotices.map((a) => (
                 <p key={a.id} className="text-sm text-slate-700">
                   <strong className="font-bold text-[#0B1F4A]">{a.title}:</strong> {a.message}
                 </p>
@@ -833,6 +961,7 @@ export default function StudentPortalPage() {
             { id: 'advisor', label: 'AI Academic Advisor', icon: BrainCircuit },
             { id: 'reports', label: 'Marks & Progress Report', icon: FileText },
             { id: 'datesheet', label: 'Date-Sheet & Roll Slip', icon: CalendarDays },
+            { id: 'gatepass', label: `Gate-Pass & Leave (${myGatePasses.length})`, icon: DoorOpen },
             { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
             { id: 'assignments', label: 'Assignments', icon: BookOpen },
             { id: 'fees', label: 'Fee Status', icon: CreditCard },
@@ -847,7 +976,7 @@ export default function StudentPortalPage() {
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   isActive
-                    ? tab.id === 'advisor' || tab.id === 'datesheet'
+                    ? tab.id === 'advisor' || tab.id === 'datesheet' || tab.id === 'gatepass'
                       ? 'bg-[#F26522] text-white shadow-sm'
                       : 'bg-[#0044CC] text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F4A]'
@@ -860,7 +989,131 @@ export default function StudentPortalPage() {
           })}
         </div>
 
-        {/* TAB: EXAM DATE-SHEET & ROLL NUMBER SLIP */}
+        {/* TAB: CAMPUS GATE-PASS & LEAVE REQUEST */}
+        {activeTab === 'gatepass' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={handleCreateGatePass}
+              className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit shadow-sm"
+            >
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                <DoorOpen className="w-5 h-5 text-[#F26522]" />
+                <span>Request Gate-Pass / Leave</span>
+              </h2>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Request Type</label>
+                <select
+                  value={passType}
+                  onChange={(e) => setPassType(e.target.value as 'Early Gate-Pass' | 'Full-Day Leave')}
+                  className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                >
+                  <option value="Early Gate-Pass">Early Gate-Pass</option>
+                  <option value="Full-Day Leave">Full-Day Leave</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+                  <input
+                    type="text"
+                    required
+                    value={passDate}
+                    onChange={(e) => setPassDate(e.target.value)}
+                    className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Exit Time / Slot</label>
+                  <input
+                    type="text"
+                    required
+                    value={passTime}
+                    onChange={(e) => setPassTime(e.target.value)}
+                    placeholder="e.g. 11:30 AM"
+                    className="w-full bg-[#F8FAFC] text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Reason</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={passReason}
+                  onChange={(e) => setPassReason(e.target.value)}
+                  placeholder="Doctor appointment, family emergency, etc."
+                  className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl p-3 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingPass}
+                className="w-full bg-[#0044CC] hover:bg-[#0B1F4A] disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition"
+              >
+                <Send className="w-4 h-4" />
+                <span>{submittingPass ? 'Submitting...' : 'Submit Request'}</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                My Gate-Pass &amp; Leave History ({myGatePasses.length})
+              </h2>
+
+              {myGatePasses.length === 0 ? (
+                <p className="text-sm text-slate-600 py-6 text-center">
+                  No gate-pass or leave requests submitted yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {myGatePasses.map((gp) => (
+                    <div
+                      key={gp.id}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-extrabold text-[#0B1F4A]">{gp.passType}</span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                              gp.status === 'Approved'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : gp.status === 'Rejected'
+                                ? 'bg-red-50 text-red-700 border border-red-200'
+                                : 'bg-orange-50 text-[#F26522] border border-orange-200'
+                            }`}
+                          >
+                            {gp.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {gp.dateLabel} • {gp.timeLabel}
+                        </p>
+                        <p className="text-xs text-slate-700">{gp.reason}</p>
+                      </div>
+
+                      {gp.status === 'Approved' && (
+                        <button
+                          type="button"
+                          onClick={() => openApprovedPassSlip(gp)}
+                          className="bg-[#0044CC] hover:bg-[#0B1F4A] text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Gate-Pass Slip</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'datesheet' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
