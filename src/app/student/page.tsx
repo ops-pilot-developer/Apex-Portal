@@ -309,22 +309,30 @@ export default function StudentPortalPage() {
     const titleTag = `[GATEPASS]|${user.id}|${user.full_name}|${user.roll_no || 'N/A'}|${user.batch || '1st Year'}|${passType}|Pending`;
     const bodyText = `Date: ${passDate}\nTime: ${passTime}\nReason: ${passReason.trim()}`;
 
-    const { error } = await supabase.from('announcements').insert({
+    let { error } = await supabase.from('announcements').insert({
       title: titleTag,
       message: bodyText,
       created_by: user.id,
     });
+
+    if (error) {
+      const retry = await supabase.from('announcements').insert({
+        title: titleTag,
+        message: bodyText,
+      });
+      error = retry.error;
+    }
+
     setSubmittingPass(false);
 
     if (error) {
-      showNotice('Could not submit request. Please try again.');
+      showNotice(`Error: ${error.message}`);
     } else {
       setPassReason('');
       showNotice(`${passType} request submitted for Head Incharge approval!`);
       await loadStudentData(user);
     }
   };
-
   const handleAssignmentSubmit = async (assignmentId: string) => {
     if (!user) return;
     const text = (answerMap[assignmentId] || '').trim();
