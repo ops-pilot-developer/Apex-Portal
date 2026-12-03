@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -14,6 +14,10 @@ import {
   UserPlus,
   CheckCircle2,
   Megaphone,
+  BellRing,
+  Send,
+  Copy,
+  AlertCircle,
 } from 'lucide-react';
 
 interface AdminProfile {
@@ -83,10 +87,30 @@ interface MasterMarkRow {
   } | null;
 }
 
+interface AttendanceAlertRow {
+  id: string;
+  student_id: string;
+  subject: string;
+  date: string;
+  status: string;
+}
+
+interface ParentAlertItem {
+  key: string;
+  category: 'Absence' | 'Fee Due' | 'Result Update';
+  studentName: string;
+  rollNo: string;
+  batch: string;
+  detailLine: string;
+  messageText: string;
+}
+
 export default function AdminPortalPage() {
   const router = useRouter();
   const [admin, setAdmin] = useState<AdminProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<'users' | 'fees' | 'timetable' | 'inquiries' | 'reports'>('users');
+  const [activeTab, setActiveTab] = useState<
+    'users' | 'fees' | 'timetable' | 'inquiries' | 'reports' | 'alerts'
+  >('users');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
 
@@ -95,6 +119,10 @@ export default function AdminPortalPage() {
   const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
   const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
   const [masterMarks, setMasterMarks] = useState<MasterMarkRow[]>([]);
+  const [attendanceRows, setAttendanceRows] = useState<AttendanceAlertRow[]>([]);
+
+  const [alertFilter, setAlertFilter] = useState<'All' | 'Absence' | 'Fee Due' | 'Result Update'>('All');
+  const [sentKeys, setSentKeys] = useState<string[]>([]);
 
   const [newRole, setNewRole] = useState<'student' | 'teacher'>('student');
   const [newName, setNewName] = useState('');
@@ -107,8 +135,8 @@ export default function AdminPortalPage() {
   const [creatingUser, setCreatingUser] = useState(false);
 
   const [feeStudentId, setFeeStudentId] = useState('');
-  const [feeMonth, setFeeMonth] = useState('November 2026');
-  const [feeAmount, setFeeAmount] = useState('4500');
+  const [feeMonth, setFeeMonth] = useState('December 2026');
+  const [feeAmount, setFeeAmount] = useState('5500');
   const [creatingFee, setCreatingFee] = useState(false);
 
   const [ttBatch, setTtBatch] = useState<'1st Year' | '2nd Year'>('1st Year');
@@ -152,7 +180,7 @@ export default function AdminPortalPage() {
   const loadAllAdminData = async () => {
     setLoading(true);
     try {
-      const [usersRes, feesRes, ttRes, inqRes, marksRes] = await Promise.all([
+      const [usersRes, feesRes, ttRes, inqRes, marksRes, attRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase
           .from('fees')
@@ -161,6 +189,7 @@ export default function AdminPortalPage() {
         supabase.from('timetable').select('*').order('id', { ascending: true }),
         supabase.from('inquiries').select('*').order('created_at', { ascending: false }),
         supabase.from('marks').select('*, profiles(full_name, roll_no, batch)'),
+        supabase.from('attendance').select('*').order('date', { ascending: false }),
       ]);
 
       const allMembers = (usersRes.data || []) as MemberRow[];
@@ -175,9 +204,113 @@ export default function AdminPortalPage() {
       setTimetable((ttRes.data || []) as TimetableEntry[]);
       setInquiries((inqRes.data || []) as InquiryRecord[]);
       setMasterMarks((marksRes.data || []) as MasterMarkRow[]);
+      setAttendanceRows((attRes.data || []) as AttendanceAlertRow[]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const parentAlerts = useMemo(() => {
+    const studentById = new Map<string, MemberRow>();
+    members
+      .filter((m) => m.role === 'student')
+      .forEach((s) => studentById.set(s.id, s));
+
+    const items: ParentAlertItem[] = [];
+
+    // 1. Absence alerts
+    attendanceRows
+      .filter((a) => a.status === 'Absent')
+      .forEach((att) => {
+        const st = studentById.get(att.student_id);
+        const name = st?.full_name || 'Student';
+        const roll = st?.roll_no || 'N/A';
+        const batch = st?.batch || '1st Year';
+        items.push({
+          key: `abs-${att.id}`,
+          category: 'Absence',
+          studentName: name,
+          rollNo: roll,
+          batch,
+          detailLine: `Absent in ${att.subject} on ${att.date}`,
+          messageText: `E-Complex College Alert: Dear Parent, your ward ${name} (Roll #${roll}, ${batch}) was marked ABSENT in ${att.subject} on ${att.date}. Please contact the Head Incharge office if needed.`,
+        });
+      });
+
+    // 2. Fee due alerts
+    fees
+      .filter((f) => f.status === 'Pending')
+      .forEach((f) => {
+        const st = studentById.get(f.student_id);
+        const name = f.profiles?.full_name || st?.full_name || 'Student';
+        const roll = f.profiles?.roll_no || st?.roll_no || 'N/A';
+        const batch = f.profiles?.batch || st?.batch || '1st Year';
+        const amt = (f.amount || 0).toLocaleString();
+        items.push({
+          key: `fee-${f.id}`,
+          category: 'Fee Due',
+          studentName: name,
+          rollNo: roll,
+          batch,
+          detailLine: `Pending Challan: Rs. ${amt} (${f.month})`,
+          messageText: `E-Complex College Fee Reminder: Dear Parent, monthly tuition fee of Rs. ${amt} for ${f.month} is currently PENDING for ${name} (Roll #${roll}, ${batch}). Kindly clear dues promptly.`,
+        });
+      });
+
+    // 3. Result summary alerts per student
+    const marksByStudent = new Map<string, MasterMarkRow[]>();
+    masterMarks.forEach((m) => {
+      const list = marksByStudent.get(m.student_id) || [];
+      list.push(m);
+      marksByStudent.set(m.student_id, list);
+    });
+
+    marksByStudent.forEach((rows, studentId) => {
+      const st = studentById.get(studentId);
+      const name = rows[0]?.profiles?.full_name || st?.full_name || 'Student';
+      const roll = rows[0]?.profiles?.roll_no || st?.roll_no || 'N/A';
+      const batch = rows[0]?.profiles?.batch || st?.batch || '1st Year';
+      const obtained = rows.reduce(
+        (acc, r) => acc + (r.monthly_test || 0) + (r.mid_term || 0) + (r.pre_board || 0),
+        0
+      );
+      const maxMarks = rows.length * 185;
+      const pct = maxMarks > 0 ? ((obtained / maxMarks) * 100).toFixed(1) : '0.0';
+
+      items.push({
+        key: `res-${studentId}`,
+        category: 'Result Update',
+        studentName: name,
+        rollNo: roll,
+        batch,
+        detailLine: `Exam Standing: ${obtained}/${maxMarks} (${pct}%) across ${rows.length} subject(s)`,
+        messageText: `E-Complex College Academic Update: Dear Parent, ${name} (Roll #${roll}, ${batch}) has scored ${obtained}/${maxMarks} (${pct}%) across ${rows.length} evaluated subject(s). Full report card is live on the Student Portal.`,
+      });
+    });
+
+    return items;
+  }, [members, attendanceRows, fees, masterMarks]);
+
+  const filteredAlerts = useMemo(() => {
+    if (alertFilter === 'All') return parentAlerts;
+    return parentAlerts.filter((a) => a.category === alertFilter);
+  }, [parentAlerts, alertFilter]);
+
+  const handleCopyAlert = async (item: ParentAlertItem) => {
+    try {
+      await navigator.clipboard.writeText(item.messageText);
+      setSentKeys((prev) => (prev.includes(item.key) ? prev : [...prev, item.key]));
+      showNotice(`Alert copied & logged for ${item.studentName}`);
+    } catch {
+      showNotice('Could not copy automatically.');
+    }
+  };
+
+  const handleWhatsAppShare = (item: ParentAlertItem) => {
+    setSentKeys((prev) => (prev.includes(item.key) ? prev : [...prev, item.key]));
+    const url = `https://wa.me/?text=${encodeURIComponent(item.messageText)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    showNotice(`Opening WhatsApp alert for ${item.studentName}`);
   };
 
   const handleCreateMember = async (e: React.FormEvent) => {
@@ -203,7 +336,7 @@ export default function AdminPortalPage() {
             password: newPassword.trim() || 'teacher123',
             role: 'teacher',
             roll_no: null,
-            batch: null as unknown as '1st Year',
+            batch: (null as unknown as '1st Year'),
             student_group: (null as unknown as string),
             subject: newSubject,
           };
@@ -411,16 +544,19 @@ export default function AdminPortalPage() {
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-            <p className="text-xs font-bold uppercase text-slate-500">Admission Inquiries</p>
+            <p className="text-xs font-bold uppercase text-slate-500">Parent Alerts Ready</p>
             <p className="text-2xl sm:text-3xl font-extrabold text-[#F26522] mt-1">
-              {inquiries.length}
+              {parentAlerts.length}
             </p>
-            <p className="text-xs text-slate-600 mt-1">{newInquiriesCount} new inquiry(ies)</p>
+            <p className="text-xs text-slate-600 mt-1">
+              {newInquiriesCount} new admission inquiry(ies)
+            </p>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
           {[
+            { id: 'alerts', label: `Parent Alerts (${parentAlerts.length})`, icon: BellRing },
             { id: 'users', label: 'Students & Teachers', icon: Users },
             { id: 'fees', label: 'Fee Challans', icon: CreditCard },
             { id: 'timetable', label: 'Timetable', icon: Clock },
@@ -436,7 +572,7 @@ export default function AdminPortalPage() {
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   isActive
-                    ? tab.id === 'fees'
+                    ? tab.id === 'alerts' || tab.id === 'fees'
                       ? 'bg-[#F26522] text-white shadow-sm'
                       : 'bg-[#0044CC] text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F4A]'
@@ -449,6 +585,133 @@ export default function AdminPortalPage() {
           })}
         </div>
 
+        {/* TAB 0: AUTOMATED PARENT ABSENCE, RESULT & FEE ALERT SYSTEM */}
+        {activeTab === 'alerts' && (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#0B1F4A] rounded-2xl p-6 text-white shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-orange-200">
+                  Automated Parent Communication Engine
+                </p>
+                <h2 className="text-xl sm:text-2xl font-extrabold">
+                  Absence, Fee Challan &amp; Result Parent Alerts
+                </h2>
+                <p className="text-xs sm:text-sm text-blue-100 max-w-2xl">
+                  Automatically compiles live absence records, pending fee challans, and exam standings into instant parent notifications ready for WhatsApp or SMS dispatch.
+                </p>
+              </div>
+              <div className="bg-white/10 border border-white/20 rounded-xl px-4 py-3 shrink-0">
+                <p className="text-[11px] font-bold uppercase text-blue-200">Dispatched This Session</p>
+                <p className="text-2xl font-extrabold text-white mt-0.5">
+                  {sentKeys.length} / {parentAlerts.length}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {(['All', 'Absence', 'Fee Due', 'Result Update'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setAlertFilter(cat)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      alertFilter === cat
+                        ? 'bg-[#0044CC] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs font-semibold text-slate-600">
+                Showing {filteredAlerts.length} alert(s)
+              </span>
+            </div>
+
+            {filteredAlerts.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2 shadow-sm">
+                <AlertCircle className="w-9 h-9 text-[#0044CC] mx-auto" />
+                <p className="text-sm font-bold text-[#0B1F4A]">
+                  No Parent Alerts for Selected Filter
+                </p>
+                <p className="text-xs text-slate-600">
+                  Absences, pending fee challans, and exam marks automatically trigger parent alerts here.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredAlerts.map((item) => {
+                  const isSent = sentKeys.includes(item.key);
+                  return (
+                    <div
+                      key={item.key}
+                      className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                                item.category === 'Absence'
+                                  ? 'bg-orange-50 text-[#F26522] border border-orange-200'
+                                  : item.category === 'Fee Due'
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                  : 'bg-blue-50 text-[#0044CC] border border-blue-200'
+                              }`}
+                            >
+                              {item.category}
+                            </span>
+                            {isSent && (
+                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Sent / Copied
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-base font-extrabold text-[#0B1F4A] mt-1.5">
+                            {item.studentName}{' '}
+                            <span className="text-xs font-semibold text-slate-500">
+                              (Roll #{item.rollNo} • {item.batch})
+                            </span>
+                          </h3>
+                          <p className="text-xs font-semibold text-slate-700 mt-0.5">
+                            {item.detailLine}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                        {item.messageText}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleWhatsAppShare(item)}
+                          className="bg-[#0044CC] hover:bg-[#0B1F4A] text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send via WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAlert(item)}
+                          className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Alert</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 1: STUDENTS & TEACHERS */}
         {activeTab === 'users' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
@@ -617,6 +880,7 @@ export default function AdminPortalPage() {
           </div>
         )}
 
+        {/* TAB 2: FEE CHALLANS */}
         {activeTab === 'fees' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
@@ -732,6 +996,7 @@ export default function AdminPortalPage() {
           </div>
         )}
 
+        {/* TAB 3: TIMETABLE */}
         {activeTab === 'timetable' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
@@ -862,6 +1127,7 @@ export default function AdminPortalPage() {
           </div>
         )}
 
+        {/* TAB 4: INQUIRIES */}
         {activeTab === 'inquiries' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
@@ -896,6 +1162,7 @@ export default function AdminPortalPage() {
           </div>
         )}
 
+        {/* TAB 5: MASTER RESULTS & NOTICES */}
         {activeTab === 'reports' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
