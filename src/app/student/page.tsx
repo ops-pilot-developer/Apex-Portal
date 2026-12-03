@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -14,6 +14,13 @@ import {
   Printer,
   Megaphone,
   CheckCircle2,
+  BrainCircuit,
+  AlertTriangle,
+  TrendingUp,
+  TrendingDown,
+  Target,
+  Sparkles,
+  Award,
 } from 'lucide-react';
 
 interface UserProfile {
@@ -81,10 +88,27 @@ interface AnnouncementRow {
   created_at: string;
 }
 
+interface SubjectDiagnostic {
+  subject: string;
+  subTotal: number;
+  pct: number;
+  monthlyPct: number;
+  midPct: number;
+  preBoardPct: number;
+  trend: 'improving' | 'declining' | 'stable';
+  attendancePct: number | null;
+  riskLevel: 'critical' | 'moderate' | 'strong';
+  reason: string;
+  actionTip: string;
+  marksNeededForAOne: number;
+}
+
 export default function StudentPortalPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<'reports' | 'attendance' | 'assignments' | 'fees' | 'timetable'>('reports');
+  const [activeTab, setActiveTab] = useState<
+    'advisor' | 'reports' | 'attendance' | 'assignments' | 'fees' | 'timetable'
+  >('advisor');
   const [loading, setLoading] = useState(true);
 
   const [marks, setMarks] = useState<MarkRow[]>([]);
@@ -184,6 +208,139 @@ export default function StudentPortalPage() {
     router.push('/login');
   };
 
+  const totalObtained = marks.reduce(
+    (sum, m) => sum + (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0),
+    0
+  );
+  const totalMax = marks.length * 185;
+  const percentageNum = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
+  const percentage = percentageNum.toFixed(1);
+
+  const presentCount = attendance.filter((a) => a.status === 'Present').length;
+  const attendancePctNum = attendance.length > 0 ? (presentCount / attendance.length) * 100 : 0;
+  const attendancePct = attendancePctNum.toFixed(1);
+
+  const pendingFeesTotal = fees
+    .filter((f) => f.status === 'Pending')
+    .reduce((sum, f) => sum + (f.amount || 0), 0);
+
+  // AI Academic Advisor & Weak-Area Diagnostic Engine
+  const advisorInsights = useMemo(() => {
+    const subjectMap = new Map<string, { present: number; total: number }>();
+    attendance.forEach((a) => {
+      const curr = subjectMap.get(a.subject) || { present: 0, total: 0 };
+      curr.total += 1;
+      if (a.status === 'Present') curr.present += 1;
+      subjectMap.set(a.subject, curr);
+    });
+
+    const diagnostics: SubjectDiagnostic[] = marks.map((m) => {
+      const monthly = m.monthly_test || 0;
+      const mid = m.mid_term || 0;
+      const preBoard = m.pre_board || 0;
+      const subTotal = monthly + mid + preBoard;
+      const pct = (subTotal / 185) * 100;
+
+      const monthlyPct = (monthly / 35) * 100;
+      const midPct = (mid / 50) * 100;
+      const preBoardPct = (preBoard / 100) * 100;
+
+      let trend: 'improving' | 'declining' | 'stable' = 'stable';
+      if (preBoard > 0 && monthly > 0) {
+        if (preBoardPct - monthlyPct >= 6) trend = 'improving';
+        else if (monthlyPct - preBoardPct >= 6) trend = 'declining';
+      } else if (mid > 0 && monthly > 0) {
+        if (midPct - monthlyPct >= 6) trend = 'improving';
+        else if (monthlyPct - midPct >= 6) trend = 'declining';
+      }
+
+      const attEntry = subjectMap.get(m.subject);
+      const subAttPct = attEntry && attEntry.total > 0 ? (attEntry.present / attEntry.total) * 100 : null;
+
+      let riskLevel: 'critical' | 'moderate' | 'strong' = 'strong';
+      const reasons: string[] = [];
+
+      if (pct < 50) {
+        riskLevel = 'critical';
+        reasons.push(`Overall score is ${pct.toFixed(1)}% (below 50% passing benchmark)`);
+      } else if (pct < 68) {
+        riskLevel = 'moderate';
+        reasons.push(`Score is ${pct.toFixed(1)}% — needs push to reach Board A-Grade (70%+)`);
+      }
+
+      if (trend === 'declining') {
+        if (riskLevel === 'strong') riskLevel = 'moderate';
+        reasons.push('Performance dropped from earlier tests to Pre-Board');
+      }
+
+      if (subAttPct !== null && subAttPct < 75) {
+        if (riskLevel === 'strong') riskLevel = 'moderate';
+        reasons.push(`Low class attendance (${subAttPct.toFixed(0)}%) affecting concept retention`);
+      }
+
+      const reason =
+        reasons.length > 0
+          ? reasons.join(' • ')
+          : `Consistent ${pct.toFixed(1)}% score with strong exam readiness`;
+
+      const targetAOne = Math.ceil(185 * 0.8); // 148 marks for 80% A-1 benchmark
+      const marksNeededForAOne = Math.max(0, targetAOne - subTotal);
+
+      let actionTip = `Maintain revision pace and solve past 5-year ${m.subject} Board papers.`;
+      if (riskLevel === 'critical') {
+        actionTip = `Priority Focus: Dedicate 45 mins daily to ${m.subject} core chapters, solve past MCQs, and book teacher doubt session.`;
+      } else if (riskLevel === 'moderate') {
+        actionTip = `Targeted Boost: Practice short questions & numericals in ${m.subject} to gain +${marksNeededForAOne} marks for A-1.`;
+      }
+
+      return {
+        subject: m.subject,
+        subTotal,
+        pct,
+        monthlyPct,
+        midPct,
+        preBoardPct,
+        trend,
+        attendancePct: subAttPct,
+        riskLevel,
+        reason,
+        actionTip,
+        marksNeededForAOne,
+      };
+    });
+
+    diagnostics.sort((a, b) => a.pct - b.pct);
+
+    const weakSubjects = diagnostics.filter((d) => d.riskLevel !== 'strong');
+    const strongSubjects = diagnostics.filter((d) => d.riskLevel === 'strong');
+
+    const assignRate = assignments.length > 0 ? (submissions.length / assignments.length) * 100 : 100;
+    const readinessScore =
+      marks.length > 0
+        ? Math.min(
+            100,
+            Math.round(percentageNum * 0.65 + (attendance.length > 0 ? attendancePctNum : 85) * 0.25 + assignRate * 0.1)
+          )
+        : 0;
+
+    let predictedGrade = 'Pending Exam Data';
+    if (marks.length > 0) {
+      if (percentageNum >= 80) predictedGrade = 'A-1 Grade (80%+)';
+      else if (percentageNum >= 70) predictedGrade = 'A Grade (70–79%)';
+      else if (percentageNum >= 60) predictedGrade = 'B Grade (60–69%)';
+      else if (percentageNum >= 50) predictedGrade = 'C Grade (50–59%)';
+      else predictedGrade = 'At Risk (<50% — Immediate Action Needed)';
+    }
+
+    return {
+      diagnostics,
+      weakSubjects,
+      strongSubjects,
+      readinessScore,
+      predictedGrade,
+    };
+  }, [marks, attendance, assignments.length, submissions.length, percentageNum, attendancePctNum]);
+
   if (loading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-[#0B1F4A]">
@@ -194,21 +351,6 @@ export default function StudentPortalPage() {
       </div>
     );
   }
-
-  const totalObtained = marks.reduce(
-    (sum, m) => sum + (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0),
-    0
-  );
-  const totalMax = marks.length * 185;
-  const percentage = totalMax > 0 ? ((totalObtained / totalMax) * 100).toFixed(1) : '0.0';
-
-  const presentCount = attendance.filter((a) => a.status === 'Present').length;
-  const attendancePct =
-    attendance.length > 0 ? ((presentCount / attendance.length) * 100).toFixed(1) : '0.0';
-
-  const pendingFeesTotal = fees
-    .filter((f) => f.status === 'Pending')
-    .reduce((sum, f) => sum + (f.amount || 0), 0);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -316,6 +458,7 @@ export default function StudentPortalPage() {
         {/* Navigation Tabs */}
         <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm print:hidden">
           {[
+            { id: 'advisor', label: 'AI Academic Advisor', icon: BrainCircuit },
             { id: 'reports', label: 'Marks & Progress Report', icon: FileText },
             { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
             { id: 'assignments', label: 'Assignments', icon: BookOpen },
@@ -331,7 +474,9 @@ export default function StudentPortalPage() {
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   isActive
-                    ? 'bg-[#0044CC] text-white shadow-sm'
+                    ? tab.id === 'advisor'
+                      ? 'bg-[#F26522] text-white shadow-sm'
+                      : 'bg-[#0044CC] text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F4A]'
                 }`}
               >
@@ -341,6 +486,193 @@ export default function StudentPortalPage() {
             );
           })}
         </div>
+
+        {/* TAB 0: AI ACADEMIC ADVISOR & WEAK-AREA DETECTOR */}
+        {activeTab === 'advisor' && (
+          <div className="space-y-6">
+            {/* Hero Diagnostic Banner */}
+            <div className="bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#0B1F4A] rounded-2xl p-6 text-white shadow-md">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="space-y-2 max-w-2xl">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold uppercase tracking-wider text-orange-200">
+                    <Sparkles className="w-3.5 h-3.5 text-[#F26522]" />
+                    <span>Smart Weak-Area Detector &amp; Study Coach</span>
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-extrabold">
+                    Board Readiness &amp; Performance Diagnosis
+                  </h2>
+                  <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
+                    Real-time analysis of your Monthly Tests, Mid-Terms, Pre-Boards, Attendance, and Assignment consistency to pinpoint weak subjects before Board exams.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 shrink-0">
+                  <div className="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-4">
+                    <p className="text-[11px] font-bold uppercase text-blue-200">Readiness Index</p>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
+                      {marks.length > 0 ? `${advisorInsights.readinessScore}/100` : 'N/A'}
+                    </p>
+                    <p className="text-[11px] text-orange-200 mt-0.5">Weighted composite</p>
+                  </div>
+                  <div className="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-4">
+                    <p className="text-[11px] font-bold uppercase text-blue-200">Projected Standing</p>
+                    <p className="text-sm sm:text-base font-extrabold text-[#F26522] bg-white px-2.5 py-1 rounded-lg mt-1.5 inline-block">
+                      {advisorInsights.predictedGrade}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {marks.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2 shadow-sm">
+                <BrainCircuit className="w-10 h-10 text-[#0044CC] mx-auto" />
+                <h3 className="text-base font-extrabold text-[#0B1F4A]">
+                  Awaiting Exam Scores for AI Analysis
+                </h3>
+                <p className="text-sm text-slate-600 max-w-lg mx-auto">
+                  As soon as your subject teachers upload Monthly Test, Mid-Term, or Pre-Board marks, your personalized weak-area detector and study plan will activate automatically.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Priority Weak-Area Alerts */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                        <AlertTriangle className="w-5 h-5 text-[#F26522]" />
+                        <span>
+                          Detected Focus Areas ({advisorInsights.weakSubjects.length})
+                        </span>
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-500">
+                        Sorted by Priority
+                      </span>
+                    </div>
+
+                    {advisorInsights.weakSubjects.length === 0 ? (
+                      <div className="p-5 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-3">
+                        <Award className="w-6 h-6 text-[#0044CC] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-sm font-extrabold text-[#0B1F4A]">
+                            Zero Weak Subjects Detected!
+                          </p>
+                          <p className="text-xs sm:text-sm text-slate-700 mt-1">
+                            Every evaluated subject is currently performing above the 68% benchmark with steady attendance. Keep practicing full-length Board past papers!
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3.5">
+                        {advisorInsights.weakSubjects.map((item) => (
+                          <div
+                            key={item.subject}
+                            className={`p-4 rounded-xl border space-y-2 ${
+                              item.riskLevel === 'critical'
+                                ? 'bg-orange-50/70 border-orange-300'
+                                : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-extrabold text-[#0B1F4A]">
+                                  {item.subject}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                                    item.riskLevel === 'critical'
+                                      ? 'bg-[#F26522] text-white'
+                                      : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                  }`}
+                                >
+                                  {item.riskLevel === 'critical' ? 'High Priority' : 'Needs Boost'}
+                                </span>
+                              </div>
+                              <span className="text-sm font-extrabold text-[#0044CC]">
+                                {item.pct.toFixed(1)}% ({item.subTotal}/185)
+                              </span>
+                            </div>
+
+                            <p className="text-xs text-slate-700 font-medium">{item.reason}</p>
+
+                            <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
+                              <Target className="w-4 h-4 text-[#0044CC] shrink-0 mt-0.5" />
+                              <span>
+                                <strong>Recommended Action:</strong> {item.actionTip}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Subject-by-Subject Score & Trend Breakdown */}
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                    <div className="border-b border-slate-200 pb-3">
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                        Subject Mastery &amp; Trend
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Score progression from Monthly Test to Pre-Board
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      {advisorInsights.diagnostics.map((d) => (
+                        <div key={d.subject} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs sm:text-sm">
+                            <span className="font-bold text-[#0B1F4A]">{d.subject}</span>
+                            <div className="flex items-center gap-2">
+                              {d.trend === 'improving' && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                  <TrendingUp className="w-3 h-3" /> Improving
+                                </span>
+                              )}
+                              {d.trend === 'declining' && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F26522] bg-orange-50 px-2 py-0.5 rounded-full">
+                                  <TrendingDown className="w-3 h-3" /> Dropping
+                                </span>
+                              )}
+                              <span className="font-extrabold text-slate-900">
+                                {d.pct.toFixed(0)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                d.riskLevel === 'critical'
+                                  ? 'bg-[#F26522]'
+                                  : d.riskLevel === 'moderate'
+                                  ? 'bg-amber-500'
+                                  : 'bg-[#0044CC]'
+                              }`}
+                              style={{ width: `${Math.min(100, Math.max(4, d.pct))}%` }}
+                            />
+                          </div>
+
+                          <div className="flex justify-between text-[11px] text-slate-500">
+                            <span>
+                              {d.marksNeededForAOne > 0
+                                ? `+${d.marksNeededForAOne} marks needed for A-1 (80%)`
+                                : 'A-1 Benchmark Achieved'}
+                            </span>
+                            <span>
+                              Att: {d.attendancePct !== null ? `${d.attendancePct.toFixed(0)}%` : 'N/A'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* TAB 1: MARKS & PROGRESS REPORT */}
         {activeTab === 'reports' && (
