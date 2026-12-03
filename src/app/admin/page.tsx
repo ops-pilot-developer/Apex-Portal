@@ -611,7 +611,61 @@ export default function AdminPortalPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
+                {/* PRINCIPAL VISUAL ANALYTICS: FEE RECOVERY & BATCH DISTRIBUTION */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#0B1F4A]">
+                Fee Recovery Progress
+              </p>
+              <span className="text-xs font-extrabold text-[#0044CC]">
+                {collectedFees + fees.filter((f) => f.status === 'Pending').reduce((s, f) => s + (f.amount || 0), 0) > 0
+                  ? `${Math.round((collectedFees / (collectedFees + fees.filter((f) => f.status === 'Pending').reduce((s, f) => s + (f.amount || 0), 0))) * 100)}%`
+                  : '0%'}
+              </span>
+            </div>
+            <div className="w-full h-3 bg-orange-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#0044CC] rounded-full transition-all"
+                style={{
+                  width: `${
+                    collectedFees + fees.filter((f) => f.status === 'Pending').reduce((s, f) => s + (f.amount || 0), 0) > 0
+                      ? Math.min(100, Math.round((collectedFees / (collectedFees + fees.filter((f) => f.status === 'Pending').reduce((s, f) => s + (f.amount || 0), 0))) * 100))
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <div className="flex justify-between text-xs text-slate-600">
+              <span>Collected: <strong className="text-[#0044CC]">Rs. {collectedFees.toLocaleString()}</strong></span>
+              <span>Pending: <strong className="text-[#F26522]">Rs. {fees.filter((f) => f.status === 'Pending').reduce((s, f) => s + (f.amount || 0), 0).toLocaleString()}</strong></span>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#0B1F4A]">
+                Student Batch Split (1st Year vs. 2nd Year)
+              </p>
+              <span className="text-xs font-extrabold text-[#F26522]">
+                {studentsList.length} Total
+              </span>
+            </div>
+            <div className="w-full h-3 bg-[#F26522]/20 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#0B1F4A] rounded-full transition-all"
+                style={{
+                  width: `${studentsList.length > 0 ? Math.round((firstYearCount / studentsList.length) * 100) : 50}%`,
+                }}
+              />
+            </div>
+            <div className="flex justify-between text-xs text-slate-600">
+              <span>1st Year: <strong className="text-[#0B1F4A]">{firstYearCount}</strong></span>
+              <span>2nd Year: <strong className="text-[#F26522]">{secondYearCount}</strong></span>
+            </div>
+          </div>
+        </div>
+<div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
           {[
             { id: 'alerts', label: `Parent Alerts (${parentAlerts.length})`, icon: BellRing },
             { id: 'users', label: 'Students & Teachers', icon: Users },

@@ -24,6 +24,7 @@ import {
   X,
   Receipt,
   GraduationCap,
+  BarChart3,
 } from 'lucide-react';
 
 interface UserProfile {
@@ -93,6 +94,9 @@ interface AnnouncementRow {
 
 interface SubjectDiagnostic {
   subject: string;
+  monthly: number;
+  mid: number;
+  preBoard: number;
   subTotal: number;
   pct: number;
   monthlyPct: number;
@@ -126,7 +130,6 @@ export default function StudentPortalPage() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
-  // Branded Document Modal State ('challan' | 'transcript' | null)
   const [activeDoc, setActiveDoc] = useState<'challan' | 'transcript' | null>(null);
   const [selectedFee, setSelectedFee] = useState<FeeRow | null>(null);
 
@@ -315,6 +318,9 @@ export default function StudentPortalPage() {
 
       return {
         subject: m.subject,
+        monthly,
+        mid,
+        preBoard,
         subTotal,
         pct,
         monthlyPct,
@@ -374,11 +380,9 @@ export default function StudentPortalPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* BRANDED PRINTABLE DOCUMENT MODAL (FEE CHALLAN / RECEIPT & OFFICIAL TRANSCRIPT) */}
       {activeDoc && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
           <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-8 print:shadow-none print:border-0 print:my-0 print:max-w-none">
-            {/* Modal Action Bar (Hidden when printing/saving PDF) */}
             <div className="bg-[#0B1F4A] text-white px-6 py-3.5 flex items-center justify-between gap-3 print:hidden">
               <div className="flex items-center gap-2 text-sm font-bold">
                 {activeDoc === 'challan' ? (
@@ -418,7 +422,6 @@ export default function StudentPortalPage() {
               </div>
             </div>
 
-            {/* Branded Letterhead Body */}
             <div className="p-6 sm:p-8 space-y-6 bg-white">
               <div className="h-1.5 w-full bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#F26522] rounded-full" />
 
@@ -456,7 +459,6 @@ export default function StudentPortalPage() {
                 </div>
               </div>
 
-              {/* Student Info Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs">
                 <div>
                   <p className="text-slate-500 font-semibold uppercase text-[10px]">Student Name</p>
@@ -583,7 +585,6 @@ export default function StudentPortalPage() {
                 </div>
               )}
 
-              {/* Official Signature Footer */}
               <div className="pt-6 border-t border-slate-200 flex items-end justify-between gap-6 text-xs text-slate-600">
                 <div>
                   <p className="font-semibold text-slate-500">System Generated Record</p>
@@ -600,7 +601,6 @@ export default function StudentPortalPage() {
         </div>
       )}
 
-      {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-[#0044CC] px-4 py-3 text-sm font-semibold text-white shadow-lg print:hidden">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -608,7 +608,6 @@ export default function StudentPortalPage() {
         </div>
       )}
 
-      {/* Top Header */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 print:hidden">
         <div className="h-1 w-full bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#F26522]" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
@@ -661,7 +660,6 @@ export default function StudentPortalPage() {
           </div>
         )}
 
-        {/* Summary KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
             <p className="text-xs font-bold uppercase text-slate-500">Overall Percentage</p>
@@ -700,7 +698,6 @@ export default function StudentPortalPage() {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="bg-white border border-slate-200 rounded-2xl p-2 flex flex-wrap gap-2 shadow-sm">
           {[
             { id: 'advisor', label: 'AI Academic Advisor', icon: BrainCircuit },
@@ -732,7 +729,6 @@ export default function StudentPortalPage() {
           })}
         </div>
 
-        {/* TAB 0: AI ACADEMIC ADVISOR */}
         {activeTab === 'advisor' && (
           <div className="space-y-6">
             <div className="bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#0B1F4A] rounded-2xl p-6 text-white shadow-md">
@@ -740,7 +736,7 @@ export default function StudentPortalPage() {
                 <div className="space-y-2 max-w-2xl">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold uppercase tracking-wider text-orange-200">
                     <Sparkles className="w-3.5 h-3.5 text-[#F26522]" />
-                    <span>Smart Weak-Area Detector &amp; Study Coach</span>
+                    <span>Smart Weak-Area Detector &amp; Visual Analytics</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl font-extrabold">
                     Board Readiness &amp; Performance Diagnosis
@@ -772,149 +768,233 @@ export default function StudentPortalPage() {
               <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2 shadow-sm">
                 <BrainCircuit className="w-10 h-10 text-[#0044CC] mx-auto" />
                 <h3 className="text-base font-extrabold text-[#0B1F4A]">
-                  Awaiting Exam Scores for AI Analysis
+                  Awaiting Exam Scores for AI &amp; Chart Analysis
                 </h3>
                 <p className="text-sm text-slate-600 max-w-lg mx-auto">
-                  As soon as your subject teachers upload Monthly Test, Mid-Term, or Pre-Board marks, your personalized weak-area detector and study plan will activate automatically.
+                  As soon as your subject teachers upload Monthly Test, Mid-Term, or Pre-Board marks, your visual subject bars, weak-area detector, and study plan will activate automatically.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                    <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
-                      <AlertTriangle className="w-5 h-5 text-[#F26522]" />
-                      <span>
-                        Detected Focus Areas ({advisorInsights.weakSubjects.length})
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                        <AlertTriangle className="w-5 h-5 text-[#F26522]" />
+                        <span>
+                          Detected Focus Areas ({advisorInsights.weakSubjects.length})
+                        </span>
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-500">
+                        Sorted by Priority
                       </span>
-                    </h3>
-                    <span className="text-xs font-semibold text-slate-500">
-                      Sorted by Priority
-                    </span>
-                  </div>
-
-                  {advisorInsights.weakSubjects.length === 0 ? (
-                    <div className="p-5 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-3">
-                      <Award className="w-6 h-6 text-[#0044CC] shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-sm font-extrabold text-[#0B1F4A]">
-                          Zero Weak Subjects Detected!
-                        </p>
-                        <p className="text-xs sm:text-sm text-slate-700 mt-1">
-                          Every evaluated subject is currently performing above the 68% benchmark with steady attendance. Keep practicing full-length Board past papers!
-                        </p>
-                      </div>
                     </div>
-                  ) : (
-                    <div className="space-y-3.5">
-                      {advisorInsights.weakSubjects.map((item) => (
-                        <div
-                          key={item.subject}
-                          className={`p-4 rounded-xl border space-y-2 ${
-                            item.riskLevel === 'critical'
-                              ? 'bg-orange-50/70 border-orange-300'
-                              : 'bg-slate-50 border-slate-200'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-extrabold text-[#0B1F4A]">
-                                {item.subject}
-                              </span>
-                              <span
-                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
-                                  item.riskLevel === 'critical'
-                                    ? 'bg-[#F26522] text-white'
-                                    : 'bg-amber-100 text-amber-800 border border-amber-300'
-                                }`}
-                              >
-                                {item.riskLevel === 'critical' ? 'High Priority' : 'Needs Boost'}
+
+                    {advisorInsights.weakSubjects.length === 0 ? (
+                      <div className="p-5 rounded-xl bg-blue-50 border border-blue-200 flex items-start gap-3">
+                        <Award className="w-6 h-6 text-[#0044CC] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-sm font-extrabold text-[#0B1F4A]">
+                            Zero Weak Subjects Detected!
+                          </p>
+                          <p className="text-xs sm:text-sm text-slate-700 mt-1">
+                            Every evaluated subject is currently performing above the 68% benchmark with steady attendance. Keep practicing full-length Board past papers!
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3.5">
+                        {advisorInsights.weakSubjects.map((item) => (
+                          <div
+                            key={item.subject}
+                            className={`p-4 rounded-xl border space-y-2 ${
+                              item.riskLevel === 'critical'
+                                ? 'bg-orange-50/70 border-orange-300'
+                                : 'bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-extrabold text-[#0B1F4A]">
+                                  {item.subject}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                                    item.riskLevel === 'critical'
+                                      ? 'bg-[#F26522] text-white'
+                                      : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                  }`}
+                                >
+                                  {item.riskLevel === 'critical' ? 'High Priority' : 'Needs Boost'}
+                                </span>
+                              </div>
+                              <span className="text-sm font-extrabold text-[#0044CC]">
+                                {item.pct.toFixed(1)}% ({item.subTotal}/185)
                               </span>
                             </div>
-                            <span className="text-sm font-extrabold text-[#0044CC]">
-                              {item.pct.toFixed(1)}% ({item.subTotal}/185)
-                            </span>
+
+                            <p className="text-xs text-slate-700 font-medium">{item.reason}</p>
+
+                            <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
+                              <Target className="w-4 h-4 text-[#0044CC] shrink-0 mt-0.5" />
+                              <span>
+                                <strong>Recommended Action:</strong> {item.actionTip}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                    <div className="border-b border-slate-200 pb-3">
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
+                        Subject Mastery &amp; Trend
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Score progression from Monthly Test to Pre-Board
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      {advisorInsights.diagnostics.map((d) => (
+                        <div key={d.subject} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs sm:text-sm">
+                            <span className="font-bold text-[#0B1F4A]">{d.subject}</span>
+                            <div className="flex items-center gap-2">
+                              {d.trend === 'improving' && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                  <TrendingUp className="w-3 h-3" /> Improving
+                                </span>
+                              )}
+                              {d.trend === 'declining' && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F26522] bg-orange-50 px-2 py-0.5 rounded-full">
+                                  <TrendingDown className="w-3 h-3" /> Dropping
+                                </span>
+                              )}
+                              <span className="font-extrabold text-slate-900">
+                                {d.pct.toFixed(0)}%
+                              </span>
+                            </div>
                           </div>
 
-                          <p className="text-xs text-slate-700 font-medium">{item.reason}</p>
+                          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                d.riskLevel === 'critical'
+                                  ? 'bg-[#F26522]'
+                                  : d.riskLevel === 'moderate'
+                                  ? 'bg-amber-500'
+                                  : 'bg-[#0044CC]'
+                              }`}
+                              style={{ width: `${Math.min(100, Math.max(4, d.pct))}%` }}
+                            />
+                          </div>
 
-                          <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
-                            <Target className="w-4 h-4 text-[#0044CC] shrink-0 mt-0.5" />
+                          <div className="flex justify-between text-[11px] text-slate-500">
                             <span>
-                              <strong>Recommended Action:</strong> {item.actionTip}
+                              {d.marksNeededForAOne > 0
+                                ? `+${d.marksNeededForAOne} marks needed for A-1 (80%)`
+                                : 'A-1 Benchmark Achieved'}
+                            </span>
+                            <span>
+                              Att: {d.attendancePct !== null ? `${d.attendancePct.toFixed(0)}%` : 'N/A'}
                             </span>
                           </div>
                         </div>
                       ))}
                     </div>
-                  )}
+                  </div>
                 </div>
 
-                <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                  <div className="border-b border-slate-200 pb-3">
-                    <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
-                      Subject Mastery &amp; Trend
-                    </h3>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Score progression from Monthly Test to Pre-Board
-                    </p>
+                {/* VISUAL CHARTS: SUBJECT-WISE EXAM COMPARISON */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0B1F4A] flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-[#0044CC]" />
+                        <span>Visual Exam Comparison Chart (Monthly vs. Mid-Term vs. Pre-Board)</span>
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Percentage accuracy across exam stages per subject
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4 text-xs font-semibold">
+                      <span className="inline-flex items-center gap-1.5 text-slate-700">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#0B1F4A]" /> Monthly (35)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-slate-700">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#0044CC]" /> Mid-Term (50)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-slate-700">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#F26522]" /> Pre-Board (100)
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="space-y-4">
-                    {advisorInsights.diagnostics.map((d) => (
-                      <div key={d.subject} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs sm:text-sm">
-                          <span className="font-bold text-[#0B1F4A]">{d.subject}</span>
-                          <div className="flex items-center gap-2">
-                            {d.trend === 'improving' && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                                <TrendingUp className="w-3 h-3" /> Improving
-                              </span>
-                            )}
-                            {d.trend === 'declining' && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F26522] bg-orange-50 px-2 py-0.5 rounded-full">
-                                <TrendingDown className="w-3 h-3" /> Dropping
-                              </span>
-                            )}
-                            <span className="font-extrabold text-slate-900">
-                              {d.pct.toFixed(0)}%
-                            </span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {advisorInsights.diagnostics.map((item) => (
+                      <div
+                        key={`chart-${item.subject}`}
+                        className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-extrabold text-[#0B1F4A]">{item.subject}</span>
+                          <span className="text-xs font-extrabold text-[#0044CC]">
+                            Total: {item.subTotal}/185 ({item.pct.toFixed(1)}%)
+                          </span>
+                        </div>
+
+                        <div className="space-y-2 text-xs">
+                          <div>
+                            <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                              <span>Monthly Test ({item.monthly}/35)</span>
+                              <span className="font-bold">{item.monthlyPct.toFixed(0)}%</span>
+                            </div>
+                            <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200">
+                              <div
+                                className="h-full bg-[#0B1F4A] rounded-full"
+                                style={{ width: `${Math.min(100, item.monthlyPct)}%` }}
+                              />
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              d.riskLevel === 'critical'
-                                ? 'bg-[#F26522]'
-                                : d.riskLevel === 'moderate'
-                                ? 'bg-amber-500'
-                                : 'bg-[#0044CC]'
-                            }`}
-                            style={{ width: `${Math.min(100, Math.max(4, d.pct))}%` }}
-                          />
-                        </div>
+                          <div>
+                            <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                              <span>Mid-Term ({item.mid}/50)</span>
+                              <span className="font-bold">{item.midPct.toFixed(0)}%</span>
+                            </div>
+                            <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200">
+                              <div
+                                className="h-full bg-[#0044CC] rounded-full"
+                                style={{ width: `${Math.min(100, item.midPct)}%` }}
+                              />
+                            </div>
+                          </div>
 
-                        <div className="flex justify-between text-[11px] text-slate-500">
-                          <span>
-                            {d.marksNeededForAOne > 0
-                              ? `+${d.marksNeededForAOne} marks needed for A-1 (80%)`
-                              : 'A-1 Benchmark Achieved'}
-                          </span>
-                          <span>
-                            Att: {d.attendancePct !== null ? `${d.attendancePct.toFixed(0)}%` : 'N/A'}
-                          </span>
+                          <div>
+                            <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                              <span>Pre-Board ({item.preBoard}/100)</span>
+                              <span className="font-bold">{item.preBoardPct.toFixed(0)}%</span>
+                            </div>
+                            <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200">
+                              <div
+                                className="h-full bg-[#F26522] rounded-full"
+                                style={{ width: `${Math.min(100, item.preBoardPct)}%` }}
+                              />
+                            </div>
+                          </div>
                         </div>
                       </div>
                     ))}
                   </div>
                 </div>
-              </div>
+              </>
             )}
           </div>
         )}
 
-        {/* TAB 1: MARKS & PROGRESS REPORT + OFFICIAL TRANSCRIPT */}
         {activeTab === 'reports' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
@@ -983,7 +1063,6 @@ export default function StudentPortalPage() {
           </div>
         )}
 
-        {/* TAB 2: ATTENDANCE */}
         {activeTab === 'attendance' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <div className="border-b border-slate-200 pb-3">
@@ -1032,7 +1111,6 @@ export default function StudentPortalPage() {
           </div>
         )}
 
-        {/* TAB 3: ASSIGNMENTS */}
         {activeTab === 'assignments' && (
           <div className="space-y-4">
             {assignments.length === 0 ? (
@@ -1104,7 +1182,6 @@ export default function StudentPortalPage() {
           </div>
         )}
 
-        {/* TAB 4: FEE STATUS + BRANDED CHALLAN / PAID RECEIPT */}
         {activeTab === 'fees' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <div className="border-b border-slate-200 pb-3">
@@ -1166,7 +1243,6 @@ export default function StudentPortalPage() {
           </div>
         )}
 
-        {/* TAB 5: TIMETABLE */}
         {activeTab === 'timetable' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <div className="border-b border-slate-200 pb-3">
