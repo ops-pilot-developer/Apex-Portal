@@ -18,6 +18,7 @@ import {
   Send,
   Copy,
   AlertCircle,
+  Phone,
 } from 'lucide-react';
 
 interface AdminProfile {
@@ -36,6 +37,7 @@ interface MemberRow {
   batch: string | null;
   student_group: string | null;
   subject: string | null;
+  parent_phone?: string | null;
 }
 
 interface FeeRecord {
@@ -49,6 +51,7 @@ interface FeeRecord {
     full_name: string;
     roll_no: string | null;
     batch: string | null;
+    parent_phone?: string | null;
   } | null;
 }
 
@@ -84,6 +87,7 @@ interface MasterMarkRow {
     full_name: string;
     roll_no: string | null;
     batch: string | null;
+    parent_phone?: string | null;
   } | null;
 }
 
@@ -97,12 +101,23 @@ interface AttendanceAlertRow {
 
 interface ParentAlertItem {
   key: string;
+  studentId: string;
   category: 'Absence' | 'Fee Due' | 'Result Update';
   studentName: string;
   rollNo: string;
   batch: string;
+  parentPhone: string;
   detailLine: string;
   messageText: string;
+}
+
+function normalizeWhatsAppPhone(raw: string): string {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('92')) return digits;
+  if (digits.startsWith('0')) return `92${digits.slice(1)}`;
+  if (digits.length === 10 && digits.startsWith('3')) return `92${digits}`;
+  return digits;
 }
 
 export default function AdminPortalPage() {
@@ -123,10 +138,12 @@ export default function AdminPortalPage() {
 
   const [alertFilter, setAlertFilter] = useState<'All' | 'Absence' | 'Fee Due' | 'Result Update'>('All');
   const [sentKeys, setSentKeys] = useState<string[]>([]);
+  const [phoneOverrideMap, setPhoneOverrideMap] = useState<{ [studentId: string]: string }>({});
 
   const [newRole, setNewRole] = useState<'student' | 'teacher'>('student');
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newParentPhone, setNewParentPhone] = useState('');
   const [newPassword, setNewPassword] = useState('123456');
   const [newRollNo, setNewRollNo] = useState('');
   const [newBatch, setNewBatch] = useState<'1st Year' | '2nd Year'>('1st Year');
@@ -184,16 +201,24 @@ export default function AdminPortalPage() {
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase
           .from('fees')
-          .select('*, profiles(full_name, roll_no, batch)')
+          .select('*, profiles(full_name, roll_no, batch, parent_phone)')
           .order('id', { ascending: false }),
         supabase.from('timetable').select('*').order('id', { ascending: true }),
         supabase.from('inquiries').select('*').order('created_at', { ascending: false }),
-        supabase.from('marks').select('*, profiles(full_name, roll_no, batch)'),
+        supabase.from('marks').select('*, profiles(full_name, roll_no, batch, parent_phone)'),
         supabase.from('attendance').select('*').order('date', { ascending: false }),
       ]);
 
       const allMembers = (usersRes.data || []) as MemberRow[];
       setMembers(allMembers);
+
+      const initialPhones: { [id: string]: string } = {};
+      allMembers.forEach((m) => {
+        if (m.parent_phone) {
+          initialPhones[m.id] = m.parent_phone;
+        }
+      });
+      setPhoneOverrideMap((prev) => ({ ...initialPhones, ...prev }));
 
       const firstStudent = allMembers.find((m) => m.role === 'student');
       if (firstStudent) {
@@ -218,7 +243,6 @@ export default function AdminPortalPage() {
 
     const items: ParentAlertItem[] = [];
 
-    // 1. Absence alerts
     attendanceRows
       .filter((a) => a.status === 'Absent')
       .forEach((att) => {
@@ -226,18 +250,20 @@ export default function AdminPortalPage() {
         const name = st?.full_name || 'Student';
         const roll = st?.roll_no || 'N/A';
         const batch = st?.batch || '1st Year';
+        const phone = phoneOverrideMap[att.student_id] || st?.parent_phone || '';
         items.push({
           key: `abs-${att.id}`,
+          studentId: att.student_id,
           category: 'Absence',
           studentName: name,
           rollNo: roll,
           batch,
+          parentPhone: phone,
           detailLine: `Absent in ${att.subject} on ${att.date}`,
           messageText: `E-Complex College Alert: Dear Parent, your ward ${name} (Roll #${roll}, ${batch}) was marked ABSENT in ${att.subject} on ${att.date}. Please contact the Head Incharge office if needed.`,
         });
       });
 
-    // 2. Fee due alerts
     fees
       .filter((f) => f.status === 'Pending')
       .forEach((f) => {
@@ -245,19 +271,22 @@ export default function AdminPortalPage() {
         const name = f.profiles?.full_name || st?.full_name || 'Student';
         const roll = f.profiles?.roll_no || st?.roll_no || 'N/A';
         const batch = f.profiles?.batch || st?.batch || '1st Year';
+        const phone =
+          phoneOverrideMap[f.student_id] || f.profiles?.parent_phone || st?.parent_phone || '';
         const amt = (f.amount || 0).toLocaleString();
         items.push({
           key: `fee-${f.id}`,
+          studentId: f.student_id,
           category: 'Fee Due',
           studentName: name,
           rollNo: roll,
           batch,
+          parentPhone: phone,
           detailLine: `Pending Challan: Rs. ${amt} (${f.month})`,
           messageText: `E-Complex College Fee Reminder: Dear Parent, monthly tuition fee of Rs. ${amt} for ${f.month} is currently PENDING for ${name} (Roll #${roll}, ${batch}). Kindly clear dues promptly.`,
         });
       });
 
-    // 3. Result summary alerts per student
     const marksByStudent = new Map<string, MasterMarkRow[]>();
     masterMarks.forEach((m) => {
       const list = marksByStudent.get(m.student_id) || [];
@@ -270,6 +299,8 @@ export default function AdminPortalPage() {
       const name = rows[0]?.profiles?.full_name || st?.full_name || 'Student';
       const roll = rows[0]?.profiles?.roll_no || st?.roll_no || 'N/A';
       const batch = rows[0]?.profiles?.batch || st?.batch || '1st Year';
+      const phone =
+        phoneOverrideMap[studentId] || rows[0]?.profiles?.parent_phone || st?.parent_phone || '';
       const obtained = rows.reduce(
         (acc, r) => acc + (r.monthly_test || 0) + (r.mid_term || 0) + (r.pre_board || 0),
         0
@@ -279,22 +310,40 @@ export default function AdminPortalPage() {
 
       items.push({
         key: `res-${studentId}`,
+        studentId,
         category: 'Result Update',
         studentName: name,
         rollNo: roll,
         batch,
+        parentPhone: phone,
         detailLine: `Exam Standing: ${obtained}/${maxMarks} (${pct}%) across ${rows.length} subject(s)`,
         messageText: `E-Complex College Academic Update: Dear Parent, ${name} (Roll #${roll}, ${batch}) has scored ${obtained}/${maxMarks} (${pct}%) across ${rows.length} evaluated subject(s). Full report card is live on the Student Portal.`,
       });
     });
 
     return items;
-  }, [members, attendanceRows, fees, masterMarks]);
+  }, [members, attendanceRows, fees, masterMarks, phoneOverrideMap]);
 
   const filteredAlerts = useMemo(() => {
     if (alertFilter === 'All') return parentAlerts;
     return parentAlerts.filter((a) => a.category === alertFilter);
   }, [parentAlerts, alertFilter]);
+
+  const handleSaveParentPhone = async (studentId: string, rawPhone: string) => {
+    const cleaned = rawPhone.trim();
+    setPhoneOverrideMap((prev) => ({ ...prev, [studentId]: cleaned }));
+    const { error } = await supabase
+      .from('profiles')
+      .update({ parent_phone: cleaned || null })
+      .eq('id', studentId);
+
+    if (error) {
+      showNotice('Saved for session (run SQL to persist parent_phone column).');
+    } else {
+      showNotice('Parent WhatsApp number saved to database!');
+      await loadAllAdminData();
+    }
+  };
 
   const handleCopyAlert = async (item: ParentAlertItem) => {
     try {
@@ -307,10 +356,15 @@ export default function AdminPortalPage() {
   };
 
   const handleWhatsAppShare = (item: ParentAlertItem) => {
+    const normalizedPhone = normalizeWhatsAppPhone(item.parentPhone);
+    if (!normalizedPhone) {
+      showNotice('Please enter parent WhatsApp number first.');
+      return;
+    }
     setSentKeys((prev) => (prev.includes(item.key) ? prev : [...prev, item.key]));
-    const url = `https://wa.me/?text=${encodeURIComponent(item.messageText)}`;
+    const url = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(item.messageText)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
-    showNotice(`Opening WhatsApp alert for ${item.studentName}`);
+    showNotice(`Opening WhatsApp for ${item.studentName} (+${normalizedPhone})`);
   };
 
   const handleCreateMember = async (e: React.FormEvent) => {
@@ -329,6 +383,7 @@ export default function AdminPortalPage() {
             batch: newBatch,
             student_group: newGroup,
             subject: (null as unknown as string),
+            parent_phone: newParentPhone.trim() || null,
           }
         : {
             full_name: newName.trim(),
@@ -339,6 +394,7 @@ export default function AdminPortalPage() {
             batch: (null as unknown as '1st Year'),
             student_group: (null as unknown as string),
             subject: newSubject,
+            parent_phone: null,
           };
 
     const { error } = await supabase.from('profiles').insert(payload);
@@ -349,6 +405,7 @@ export default function AdminPortalPage() {
     } else {
       setNewName('');
       setNewEmail('');
+      setNewParentPhone('');
       setNewRollNo('');
       showNotice(`${newRole === 'student' ? 'Student' : 'Teacher'} account created!`);
       await loadAllAdminData();
@@ -375,7 +432,7 @@ export default function AdminPortalPage() {
       showNotice('Fee challan generated!');
       const { data } = await supabase
         .from('fees')
-        .select('*, profiles(full_name, roll_no, batch)')
+        .select('*, profiles(full_name, roll_no, batch, parent_phone)')
         .order('id', { ascending: false });
       setFees((data || []) as FeeRecord[]);
     }
@@ -392,7 +449,7 @@ export default function AdminPortalPage() {
       showNotice('Challan marked as Paid!');
       const { data } = await supabase
         .from('fees')
-        .select('*, profiles(full_name, roll_no, batch)')
+        .select('*, profiles(full_name, roll_no, batch, parent_phone)')
         .order('id', { ascending: false });
       setFees((data || []) as FeeRecord[]);
     }
@@ -585,19 +642,18 @@ export default function AdminPortalPage() {
           })}
         </div>
 
-        {/* TAB 0: AUTOMATED PARENT ABSENCE, RESULT & FEE ALERT SYSTEM */}
         {activeTab === 'alerts' && (
           <div className="space-y-6">
             <div className="bg-gradient-to-r from-[#0B1F4A] via-[#0044CC] to-[#0B1F4A] rounded-2xl p-6 text-white shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5">
                 <p className="text-xs font-bold uppercase tracking-wider text-orange-200">
-                  Automated Parent Communication Engine
+                  Automated Parent WhatsApp Engine
                 </p>
                 <h2 className="text-xl sm:text-2xl font-extrabold">
                   Absence, Fee Challan &amp; Result Parent Alerts
                 </h2>
                 <p className="text-xs sm:text-sm text-blue-100 max-w-2xl">
-                  Automatically compiles live absence records, pending fee challans, and exam standings into instant parent notifications ready for WhatsApp or SMS dispatch.
+                  Add or verify parent WhatsApp numbers (e.g. 03001234567) and open WhatsApp directly with pre-filled academic, fee, or absence alerts.
                 </p>
               </div>
               <div className="bg-white/10 border border-white/20 rounded-xl px-4 py-3 shrink-0">
@@ -644,6 +700,7 @@ export default function AdminPortalPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredAlerts.map((item) => {
                   const isSent = sentKeys.includes(item.key);
+                  const currentPhoneVal = phoneOverrideMap[item.studentId] ?? item.parentPhone;
                   return (
                     <div
                       key={item.key}
@@ -681,6 +738,31 @@ export default function AdminPortalPage() {
                         </div>
                       </div>
 
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+                          <input
+                            type="text"
+                            value={currentPhoneVal}
+                            onChange={(e) =>
+                              setPhoneOverrideMap((prev) => ({
+                                ...prev,
+                                [item.studentId]: e.target.value,
+                              }))
+                            }
+                            placeholder="Parent WhatsApp (03001234567)"
+                            className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-xl pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveParentPhone(item.studentId, currentPhoneVal)}
+                          className="bg-slate-100 hover:bg-slate-200 text-[#0B1F4A] border border-slate-300 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition shrink-0"
+                        >
+                          Save No.
+                        </button>
+                      </div>
+
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
                         {item.messageText}
                       </div>
@@ -711,7 +793,6 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 1: STUDENTS & TEACHERS */}
         {activeTab === 'users' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
@@ -763,6 +844,21 @@ export default function AdminPortalPage() {
                   className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
                 />
               </div>
+
+              {newRole === 'student' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Parent WhatsApp Number
+                  </label>
+                  <input
+                    type="text"
+                    value={newParentPhone}
+                    onChange={(e) => setNewParentPhone(e.target.value)}
+                    placeholder="e.g. 03008245910"
+                    className="w-full bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#0044CC]"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
@@ -856,7 +952,7 @@ export default function AdminPortalPage() {
                       <p className="text-xs text-slate-600">
                         {m.email}
                         {m.role === 'student'
-                          ? ` • ${m.batch || 'Batch N/A'} • ${m.student_group || 'General'}${m.roll_no ? ` • Roll #${m.roll_no}` : ''}`
+                          ? ` • ${m.batch || 'Batch N/A'} • ${m.student_group || 'General'}${m.roll_no ? ` • Roll #${m.roll_no}` : ''}${m.parent_phone ? ` • Parent WA: ${m.parent_phone}` : ''}`
                           : m.role === 'teacher'
                           ? ` • Faculty • ${m.subject || 'Subject N/A'}`
                           : ' • College Administration'}
@@ -880,7 +976,6 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 2: FEE CHALLANS */}
         {activeTab === 'fees' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
@@ -996,7 +1091,6 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 3: TIMETABLE */}
         {activeTab === 'timetable' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
@@ -1127,7 +1221,6 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 4: INQUIRIES */}
         {activeTab === 'inquiries' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <h2 className="text-base sm:text-lg font-extrabold text-[#0B1F4A]">
@@ -1162,7 +1255,6 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 5: MASTER RESULTS & NOTICES */}
         {activeTab === 'reports' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form
