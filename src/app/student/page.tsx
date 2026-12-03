@@ -25,6 +25,8 @@ import {
   Receipt,
   GraduationCap,
   BarChart3,
+  CalendarDays,
+  IdCard,
 } from 'lucide-react';
 
 interface UserProfile {
@@ -110,11 +112,71 @@ interface SubjectDiagnostic {
   marksNeededForAOne: number;
 }
 
+interface ExamScheduleItem {
+  examType: string;
+  subject: string;
+  dateLabel: string;
+  dayLabel: string;
+  timeLabel: string;
+  roomLabel: string;
+}
+
+const DEFAULT_EXAM_SCHEDULE: ExamScheduleItem[] = [
+  {
+    examType: 'Mid-Term Exam',
+    subject: 'Physics',
+    dateLabel: '2026-12-14',
+    dayLabel: 'Monday',
+    timeLabel: '09:00 AM - 11:00 AM',
+    roomLabel: 'Hall A',
+  },
+  {
+    examType: 'Mid-Term Exam',
+    subject: 'Chemistry',
+    dateLabel: '2026-12-15',
+    dayLabel: 'Tuesday',
+    timeLabel: '09:00 AM - 11:00 AM',
+    roomLabel: 'Hall A',
+  },
+  {
+    examType: 'Mid-Term Exam',
+    subject: 'Mathematics',
+    dateLabel: '2026-12-16',
+    dayLabel: 'Wednesday',
+    timeLabel: '09:00 AM - 11:00 AM',
+    roomLabel: 'Hall B',
+  },
+  {
+    examType: 'Mid-Term Exam',
+    subject: 'Biology',
+    dateLabel: '2026-12-17',
+    dayLabel: 'Thursday',
+    timeLabel: '09:00 AM - 11:00 AM',
+    roomLabel: 'Hall B',
+  },
+  {
+    examType: 'Mid-Term Exam',
+    subject: 'Computer Science',
+    dateLabel: '2026-12-18',
+    dayLabel: 'Friday',
+    timeLabel: '09:00 AM - 11:00 AM',
+    roomLabel: 'Lab 02',
+  },
+  {
+    examType: 'Mid-Term Exam',
+    subject: 'English',
+    dateLabel: '2026-12-19',
+    dayLabel: 'Saturday',
+    timeLabel: '09:00 AM - 11:00 AM',
+    roomLabel: 'Hall A',
+  },
+];
+
 export default function StudentPortalPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'advisor' | 'reports' | 'attendance' | 'assignments' | 'fees' | 'timetable'
+    'advisor' | 'reports' | 'attendance' | 'assignments' | 'fees' | 'timetable' | 'datesheet'
   >('advisor');
   const [loading, setLoading] = useState(true);
 
@@ -130,7 +192,7 @@ export default function StudentPortalPage() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
-  const [activeDoc, setActiveDoc] = useState<'challan' | 'transcript' | null>(null);
+  const [activeDoc, setActiveDoc] = useState<'challan' | 'transcript' | 'rollslip' | null>(null);
   const [selectedFee, setSelectedFee] = useState<FeeRow | null>(null);
 
   const showNotice = (msg: string) => {
@@ -228,9 +290,34 @@ export default function StudentPortalPage() {
     setActiveDoc('transcript');
   };
 
+  const openRollNumberSlip = () => {
+    setSelectedFee(null);
+    setActiveDoc('rollslip');
+  };
+
   const triggerPdfPrint = () => {
     window.print();
   };
+
+  const examSchedule = useMemo<ExamScheduleItem[]>(() => {
+    const customExamSlots = timetable.filter((t) =>
+      (t.day || '').toLowerCase().startsWith('exam')
+    );
+    if (customExamSlots.length > 0) {
+      return customExamSlots.map((slot) => {
+        const parts = slot.day.split('|').map((s) => s.trim());
+        return {
+          examType: parts[1] || 'College Examination',
+          subject: slot.subject,
+          dateLabel: parts[2] || 'Scheduled Date',
+          dayLabel: parts[3] || 'Exam Day',
+          timeLabel: slot.time_slot,
+          roomLabel: slot.room,
+        };
+      });
+    }
+    return DEFAULT_EXAM_SCHEDULE;
+  }, [timetable]);
 
   const totalObtained = marks.reduce(
     (sum, m) => sum + (m.monthly_test || 0) + (m.mid_term || 0) + (m.pre_board || 0),
@@ -380,6 +467,7 @@ export default function StudentPortalPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      {/* BRANDED PRINTABLE MODAL: FEE CHALLAN, OFFICIAL TRANSCRIPT & ROLL NUMBER SLIP */}
       {activeDoc && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
           <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-8 print:shadow-none print:border-0 print:my-0 print:max-w-none">
@@ -394,10 +482,15 @@ export default function StudentPortalPage() {
                         : 'Branded Fee Challan Voucher'}
                     </span>
                   </>
-                ) : (
+                ) : activeDoc === 'transcript' ? (
                   <>
                     <GraduationCap className="w-4 h-4 text-[#F26522]" />
                     <span>Official Academic Transcript</span>
+                  </>
+                ) : (
+                  <>
+                    <IdCard className="w-4 h-4 text-[#F26522]" />
+                    <span>Official Examination Roll Number Slip</span>
                   </>
                 )}
               </div>
@@ -451,10 +544,17 @@ export default function StudentPortalPage() {
                       ? selectedFee?.status === 'Paid'
                         ? 'PAID FEE RECEIPT'
                         : 'FEE CHALLAN VOUCHER'
-                      : 'OFFICIAL TRANSCRIPT'}
+                      : activeDoc === 'transcript'
+                      ? 'OFFICIAL TRANSCRIPT'
+                      : 'ROLL NUMBER SLIP'}
                   </span>
                   <p className="text-xs font-semibold text-slate-600 mt-1.5">
-                    Ref ID: #{activeDoc === 'challan' ? `CH-${selectedFee?.id || '001'}` : `TR-${user.roll_no || 'STD'}`}
+                    Ref ID: #
+                    {activeDoc === 'challan'
+                      ? `CH-${selectedFee?.id || '001'}`
+                      : activeDoc === 'transcript'
+                      ? `TR-${user.roll_no || 'STD'}`
+                      : `SLIP-${user.roll_no || 'STD'}`}
                   </p>
                 </div>
               </div>
@@ -466,7 +566,7 @@ export default function StudentPortalPage() {
                 </div>
                 <div>
                   <p className="text-slate-500 font-semibold uppercase text-[10px]">Roll Number</p>
-                  <p className="font-bold text-slate-800 text-sm mt-0.5">#{user.roll_no || 'N/A'}</p>
+                  <p className="font-extrabold text-[#F26522] text-sm mt-0.5">#{user.roll_no || 'N/A'}</p>
                 </div>
                 <div>
                   <p className="text-slate-500 font-semibold uppercase text-[10px]">Batch</p>
@@ -582,6 +682,36 @@ export default function StudentPortalPage() {
                       </table>
                     </div>
                   )}
+                </div>
+              )}
+
+              {activeDoc === 'rollslip' && (
+                <div className="space-y-4">
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+                          <th className="py-2.5 px-3 font-bold">Subject</th>
+                          <th className="py-2.5 px-3 font-bold">Date</th>
+                          <th className="py-2.5 px-3 font-bold">Timing</th>
+                          <th className="py-2.5 px-3 font-bold">Room / Hall</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {examSchedule.map((ex, i) => (
+                          <tr key={`${ex.subject}-${i}`}>
+                            <td className="py-2.5 px-3 font-bold text-[#0B1F4A]">{ex.subject}</td>
+                            <td className="py-2.5 px-3 text-slate-700">{ex.dateLabel} ({ex.dayLabel})</td>
+                            <td className="py-2.5 px-3 text-slate-700">{ex.timeLabel}</td>
+                            <td className="py-2.5 px-3 font-semibold text-[#0044CC]">{ex.roomLabel}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-orange-50/70 border border-orange-200 text-xs text-slate-700">
+                    <strong>Examination Instructions:</strong> Bring this Roll Number Slip and college ID card 15 minutes before exam start time. Mobile phones and smartwatches are strictly prohibited inside exam rooms.
+                  </div>
                 </div>
               )}
 
@@ -702,6 +832,7 @@ export default function StudentPortalPage() {
           {[
             { id: 'advisor', label: 'AI Academic Advisor', icon: BrainCircuit },
             { id: 'reports', label: 'Marks & Progress Report', icon: FileText },
+            { id: 'datesheet', label: 'Date-Sheet & Roll Slip', icon: CalendarDays },
             { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
             { id: 'assignments', label: 'Assignments', icon: BookOpen },
             { id: 'fees', label: 'Fee Status', icon: CreditCard },
@@ -716,7 +847,7 @@ export default function StudentPortalPage() {
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
                   isActive
-                    ? tab.id === 'advisor'
+                    ? tab.id === 'advisor' || tab.id === 'datesheet'
                       ? 'bg-[#F26522] text-white shadow-sm'
                       : 'bg-[#0044CC] text-white shadow-sm'
                     : 'text-slate-700 hover:bg-slate-100 hover:text-[#0B1F4A]'
@@ -728,6 +859,59 @@ export default function StudentPortalPage() {
             );
           })}
         </div>
+
+        {/* TAB: EXAM DATE-SHEET & ROLL NUMBER SLIP */}
+        {activeTab === 'datesheet' && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#0B1F4A]">
+                  Exam Date-Sheet &amp; Roll Number Slip
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Batch: <strong className="text-[#0044CC]">{user.batch || '1st Year'}</strong> • Roll No: <strong className="text-[#F26522]">#{user.roll_no || 'N/A'}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openRollNumberSlip}
+                className="bg-[#0044CC] hover:bg-[#0B1F4A] text-white px-4 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition"
+              >
+                <IdCard className="w-4 h-4" />
+                <span>Generate Roll # Slip PDF</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 text-xs uppercase">
+                    <th className="py-3 px-4 font-bold">Exam Session</th>
+                    <th className="py-3 px-4 font-bold">Subject</th>
+                    <th className="py-3 px-4 font-bold">Date &amp; Day</th>
+                    <th className="py-3 px-4 font-bold">Time</th>
+                    <th className="py-3 px-4 font-bold">Room / Hall</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
+                  {examSchedule.map((ex, idx) => (
+                    <tr key={`${ex.subject}-${idx}`} className="hover:bg-slate-50/80">
+                      <td className="py-3 px-4">
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#0044CC] border border-blue-200">
+                          {ex.examType}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-bold text-[#0B1F4A]">{ex.subject}</td>
+                      <td className="py-3 px-4 text-slate-700">{ex.dateLabel} ({ex.dayLabel})</td>
+                      <td className="py-3 px-4 text-slate-700">{ex.timeLabel}</td>
+                      <td className="py-3 px-4 font-semibold text-[#F26522]">{ex.roomLabel}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {activeTab === 'advisor' && (
           <div className="space-y-6">
@@ -908,7 +1092,6 @@ export default function StudentPortalPage() {
                   </div>
                 </div>
 
-                {/* VISUAL CHARTS: SUBJECT-WISE EXAM COMPARISON */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
                     <div>
@@ -1269,7 +1452,7 @@ export default function StudentPortalPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
-                    {timetable.map((t) => (
+                    {timetable.filter((t) => !(t.day || '').toLowerCase().startsWith('exam')).map((t) => (
                       <tr key={t.id} className="hover:bg-slate-50/80">
                         <td className="py-3 px-4 font-semibold text-[#0B1F4A]">{t.day}</td>
                         <td className="py-3 px-4 text-slate-700">{t.time_slot}</td>
